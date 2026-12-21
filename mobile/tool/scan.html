@@ -1,0 +1,22 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob: data:">
+<script src="tesseract.min.js"></script></head><body><script>
+async function readScan(data) {
+  let worker, ended = false;
+  function send(payload) {
+    if (!ended) ScanText.postMessage(JSON.stringify(payload));
+    ended = true;
+  }
+  try {
+    const local = path => new URL(path,location.href).href;
+    worker = await Tesseract.createWorker('vie',1,{
+      workerPath:local('worker.min.js'), workerBlobURL:false,
+      corePath:local('core.wasm.js'),langPath:local('.').replace(/\/$/,''),
+      cacheMethod:'none', errorHandler:()=>send({error:true})
+    });
+    const result = await worker.recognize('data:image/jpeg;base64,'+data);
+    send({text:result.data.text});
+  } catch (_) { send({error:true}); }
+  finally { if(worker) await worker.terminate(); }
+}
+</script></body></html>

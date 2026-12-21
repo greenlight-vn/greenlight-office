@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Vá» mÃ¡y tÃ­nh cho GreenLight Office: .NET Framework 4.8 (cÃ³ sáºµn trong Windows 10/11) + WebView2 (cÃ³ sáºµn).
+       KhÃ´ng Ä‘Ã³ng gÃ³i trÃ¬nh duyá»‡t nÃªn bá»™ cÃ i ráº¥t nháº¹. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>GreenLightOffice</AssemblyName>
+    <RootNamespace>GreenLightOffice</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>1.4.43</Version>
+    <Product>GreenLight Office</Product>
+    <Company>GREENLIGHT SUSTAINABLE., JSC</Company>
+    <Copyright>Copyright (C) 2026 GREENLIGHT SUSTAINABLE., JSC. Free software under the GNU AGPL v3.</Copyright>
+    <Description>GreenLight Office - free and open-source office suite (GNU AGPL v3)</Description>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3485.44" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="SharpCompress" Version="0.34.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- USB token signing + zip/rar shell support -->
+    <Reference Include="System.Security" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+</Project>

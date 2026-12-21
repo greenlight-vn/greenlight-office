@@ -1,0 +1,93 @@
+// Cập nhật từ xa và phản hồi ẩn danh (phía ứng dụng).
+// Trên máy tính, app chạy trong vỏ GreenLightOffice.exe (WebView2): vỏ thêm "GreenLightOffice/x.y.z" vào User-Agent
+// và nhận lệnh cập nhật qua chrome.webview.postMessage, báo tiến trình ngược lại.
+import { getServer } from './converter';
+import { lang } from './i18n';
+import { MOBILE } from './mobile';
+
+declare const __APP_VERSION__: string;
+declare const __BUILD_DATE__: string;
+export const WEB_VERSION = __APP_VERSION__;
+export const BUILD_DATE = __BUILD_DATE__;
+/** Thông tin đơn vị phát hành (hiện ở Tùy chọn > Thông tin ứng dụng) */
+export const COMPANY = { name: 'GREENLIGHT SUSTAINABLE., JSC', short: 'GreenLight' };
+/** Nơi công bố mã nguồn (AGPL-3.0 yêu cầu người dùng lấy được mã nguồn). Đổi ở đây nếu kho mã chuyển chỗ; nhớ đổi cả app/scripts/notices.mjs và desktop/installer/install.cmd. */
+export const SOURCE_URL = 'https://github.com/greenlight-vn/greenlight-office';
+
+const shellMatch = navigator.userAgent.match(/GreenLightOffice\/(\d+\.\d+\.\d+)/);
+/** Phiên bản vỏ máy tính (null nếu đang chạy trên trình duyệt/điện thoại). */
+export const SHELL_VERSION = shellMatch?.[1] ?? null;
+export const IS_DESKTOP = !!SHELL_VERSION;
+export const HAS_CUSTOM_FRAME = Boolean((window as unknown as { __GL_CUSTOM_FRAME__?: boolean }).__GL_CUSTOM_FRAME__);
+export const PLATFORM = IS_DESKTOP ? 'Windows app' : MOBILE ? (MOBILE.os === 'ios' ? 'iOS app' : 'Android app') : /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'Mobile web' : 'Web';
+/** Phiên bản hiển thị cho người dùng */
+export const CURRENT_VERSION = SHELL_VERSION && cmpVer(SHELL_VERSION, WEB_VERSION) > 0 ? SHELL_VERSION : WEB_VERSION;
+
+export function cmpVer(a: string, b: string) {
+  const pa = a.split('.').map((x) => parseInt(x, 10) || 0), pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return Math.sign(d); }
+  return 0;
+}
+
+export interface Release {
+  id: string; version: string; notes: string; publishedAt: string;
+  package: { size: number; sha256: string; url: string; version?: string } | null;
+}
+/** Cách cập nhật: install = tải và cài gói mới cho app máy tính; reload = chỉ cần tải lại giao diện. */
+export type UpdateKind = 'install' | 'reload';
+
+export async function fetchLatest(timeoutMs = 8000): Promise<Release | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${getServer()}/api/update/latest`, { cache: 'no-store', signal: ctl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    return j?.version ? j : null;
+  } finally { clearTimeout(timer); }
+}
+
+/** Bản phát hành này có cần cập nhật không, và cập nhật kiểu nào. */
+export function updateKind(rel: Release | null): UpdateKind | null {
+  if (!rel) return null;
+  // App di động: lõi web đóng gói sẵn trong app, cập nhật qua CH Play / App Store, không tải lại từ máy chủ
+  if (MOBILE) return null;
+  // App máy tính có giao diện cài sẵn: chỉ cập nhật khi có gói cài đặt mới hơn bản đang chạy
+  if (IS_DESKTOP) return rel.package && cmpVer(rel.package.version ?? rel.version, SHELL_VERSION!) > 0 ? 'install' : null;
+  if (cmpVer(rel.version, WEB_VERSION) > 0) return 'reload';
+  return null;
+}
+
+/* ---------- Cầu nối với vỏ máy tính ---------- */
+type Webview = { postMessage(m: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void; removeEventListener(t: 'message', f: (e: { data: unknown }) => void): void };
+const webview = (window as unknown as { chrome?: { webview?: Webview } }).chrome?.webview;
+
+export type ShellEvent =
+  | { type: 'update-progress'; received: number; total: number }
+  | { type: 'update-stage'; stage: 'verifying' | 'installing' | 'restarting' }
+  | { type: 'update-error'; message: string };
+
+/** Yêu cầu vỏ máy tính tải gói, kiểm tra SHA-256, cài đặt rồi tự khởi động lại. */
+export function installViaShell(rel: Release, onEvent: (e: ShellEvent) => void): () => void {
+  if (!webview || !rel.package) { onEvent({ type: 'update-error', message: 'Desktop updater is not available' }); return () => {}; }
+  const h = (e: { data: unknown }) => {
+    const d = (typeof e.data === 'string' ? safeParse(e.data) : e.data) as ShellEvent | null;
+    if (d && typeof d === 'object' && 'type' in d && String(d.type).startsWith('update-')) onEvent(d);
+  };
+  webview.addEventListener('message', h);
+  webview.postMessage(JSON.stringify({
+    type: 'install-update', version: rel.version, sha256: rel.package.sha256,
+    url: new URL(rel.package.url, getServer() + '/').href,
+  }));
+  return () => webview.removeEventListener('message', h);
+}
+function safeParse(s: string) { try { return JSON.parse(s); } catch { return null; } }
+
+/* ---------- Phản hồi ẩn danh ---------- */
+export async function sendFeedback(f: { category: 'bug' | 'idea' | 'other'; rating: number | null; message: string; device?: string }) {
+  const r = await fetch(`${getServer()}/api/feedback`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...f, app: CURRENT_VERSION, platform: PLATFORM, lang }),
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+}

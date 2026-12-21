@@ -1,0 +1,28 @@
+{
+  "version": "10.0.0",
+  "build": 169,
+  "glRev": 4,
+  "glRevNote": "Tăng số này mỗi khi đổi gl/shim.js hoặc cách vá tệp của trình soạn: nó nằm trong đường dẫn (/onlyoffice/10.0.0-169.gl2/...) để WebView không dùng lại bản đã lưu đệm.",
+  "editors": {
+    "note": "Bản web của web-apps + sdkjs (gói Document Server). Bản trong Desktop Editors gọi window.AscDesktopEditor nên không chạy được trong WebView thường.",
+    "url": "https://github.com/ONLYOFFICE/DocumentServer/releases/download/v10.0.0/onlyoffice-documentserver_amd64.deb",
+    "sha256": "c841776e56f4987d38516f5718d7b87b89263436178a03a4bee29fd748a11c20",
+    "size": 557621524
+  },
+  "converter": {
+    "win": {
+      "url": "https://github.com/ONLYOFFICE/DesktopEditors/releases/download/v10.0.0/DesktopEditors_x64.zip",
+      "sha256": "54979d04f1cdca56deb0c62e0356355a45f392cdb54f04f6b7e436b1f44c3605",
+      "size": 397286158
+    },
+    "linux": {
+      "url": "https://github.com/ONLYOFFICE/DesktopEditors/releases/download/v10.0.0/onlyoffice-desktopeditors_amd64.deb",
+      "sha256": "2190edb4022a2ac2f6eee0f78815520f0e4ece1e8a1097c645a6f9b225c8b59c",
+      "size": 279357060
+    }
+  },
+  "locales": [
+    "en",
+    "vi"
+  ]
+}

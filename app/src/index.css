@@ -1,0 +1,25 @@
+:root {
+  --gl: #1f7a3f;
+  --gl-dark: #155c2e;
+  --accent: #1f7a3f;
+  /* Bảng màu kiểu Office 2010 (bạc - xanh nhạt) */
+  --chrome-top: #f4f7fb;
+  --chrome-bot: #dfe7f1;
+  --chrome-line: #a7b8cf;
+  --ribbon-top: #ffffff;
+  --ribbon-bot: #e6edf6;
+  --hover-top: #fff8d9;
+  --hover-bot: #ffe48d;
+  --hover-line: #e3b94a;
+  --press-top: #ffd98a;
+  --press-bot: #fbbf4f;
+  --press-line: #c2902a;
+  --canvas: #b7c4d6;
+  font-family: 'Segoe UI', Tahoma, system-ui, -apple-system, Roboto, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body { background: var(--chrome-bot); }

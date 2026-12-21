@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chỉ cho HTTP không mã hóa tới máy chủ nội bộ của chính app (127.0.0.1, xem lib/web/local_server.dart).
+     Mọi kết nối ra ngoài vẫn bắt buộc HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

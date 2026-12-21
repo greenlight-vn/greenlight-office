@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Công cụ kiểm thử lõi ONLYOFFICE trên máy (desktop/OnlyOffice.cs) mà không cần mở app.
+       Lệnh "selftest" đổi thử một tệp bằng x2t; lệnh "serve" chạy lõi như máy chủ HTTP nội bộ cho Playwright.
+       net48: đúng nền tảng của app Windows (CI chạy bản này với x2t.exe); net8.0: chạy được trên Linux khi phát triển.
+       Không nằm trong bộ cài. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>OoEngineTest</AssemblyName>
+    <RootNamespace>GreenLightOffice</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\desktop\OnlyOffice.cs" Link="OnlyOffice.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

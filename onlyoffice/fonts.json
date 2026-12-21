@@ -1,0 +1,186 @@
+{
+  "note": "Phông Unicode có đủ chữ tiếng Việt, giấy phép SIL Open Font License 1.1 (được phép đóng kèm phần mềm). Lấy bản TTF tĩnh từ các gói @expo-google-fonts trên npm (tệp phông gốc của Google Fonts); mỗi gói kèm LICENSE_FONT. fetch.mjs tải đúng SHA-256 dưới đây rồi chép vào dist/<nền tảng>/fonts.",
+  "fonts": [
+    {
+      "name": "be-vietnam-pro",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/be-vietnam-pro/-/be-vietnam-pro-0.4.1.tgz",
+      "sha256": "574b6af45c7d7ece6f22fd5e6b26652d86681a3d34a8b0e7c488880148e8edaa",
+      "files": [
+        "400Regular_Italic/BeVietnamPro_400Regular_Italic.ttf",
+        "400Regular/BeVietnamPro_400Regular.ttf",
+        "700Bold_Italic/BeVietnamPro_700Bold_Italic.ttf",
+        "700Bold/BeVietnamPro_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "roboto",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/roboto/-/roboto-0.4.3.tgz",
+      "sha256": "d5fabe7f5e706dc3c6b4e39687c5a45f1b25975dd689d8d850a97f41a00fa85f",
+      "files": [
+        "400Regular_Italic/Roboto_400Regular_Italic.ttf",
+        "400Regular/Roboto_400Regular.ttf",
+        "700Bold_Italic/Roboto_700Bold_Italic.ttf",
+        "700Bold/Roboto_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "open-sans",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/open-sans/-/open-sans-0.4.2.tgz",
+      "sha256": "95d4fdbbb2862c4cc05dff55212730394d9af312b685cab740811c1ce7c4e5be",
+      "files": [
+        "400Regular_Italic/OpenSans_400Regular_Italic.ttf",
+        "400Regular/OpenSans_400Regular.ttf",
+        "700Bold_Italic/OpenSans_700Bold_Italic.ttf",
+        "700Bold/OpenSans_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "noto-sans",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/noto-sans/-/noto-sans-0.4.2.tgz",
+      "sha256": "98cf14a19b8e67a0e76bfd4d5df98937b9734e6dde570bd750f2259042042548",
+      "files": [
+        "400Regular_Italic/NotoSans_400Regular_Italic.ttf",
+        "400Regular/NotoSans_400Regular.ttf",
+        "700Bold_Italic/NotoSans_700Bold_Italic.ttf",
+        "700Bold/NotoSans_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "noto-serif",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/noto-serif/-/noto-serif-0.4.2.tgz",
+      "sha256": "78810a8143112a326def7ec976601ecb9855a9e79082c727246beec4f0531d0c",
+      "files": [
+        "400Regular_Italic/NotoSerif_400Regular_Italic.ttf",
+        "400Regular/NotoSerif_400Regular.ttf",
+        "700Bold_Italic/NotoSerif_700Bold_Italic.ttf",
+        "700Bold/NotoSerif_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "montserrat",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/montserrat/-/montserrat-0.4.2.tgz",
+      "sha256": "27dfd624c74ba3240597a643d580ea8fe043eda17aceeee50364e08d542cd78e",
+      "files": [
+        "400Regular_Italic/Montserrat_400Regular_Italic.ttf",
+        "400Regular/Montserrat_400Regular.ttf",
+        "700Bold_Italic/Montserrat_700Bold_Italic.ttf",
+        "700Bold/Montserrat_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "nunito",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/nunito/-/nunito-0.4.2.tgz",
+      "sha256": "0587c2bb273575fcd9238db5ea4405a65cb4f7ae8fcadfbef059c1b16ef8e773",
+      "files": [
+        "400Regular_Italic/Nunito_400Regular_Italic.ttf",
+        "400Regular/Nunito_400Regular.ttf",
+        "700Bold_Italic/Nunito_700Bold_Italic.ttf",
+        "700Bold/Nunito_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "lora",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/lora/-/lora-0.4.2.tgz",
+      "sha256": "ce5358724e12aa5b7fab7c487982d696f5c4809c470ea081d0a8c541b801a637",
+      "files": [
+        "400Regular_Italic/Lora_400Regular_Italic.ttf",
+        "400Regular/Lora_400Regular.ttf",
+        "700Bold_Italic/Lora_700Bold_Italic.ttf",
+        "700Bold/Lora_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "playfair-display",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/playfair-display/-/playfair-display-0.4.2.tgz",
+      "sha256": "32881439ce695ae85d7d949d4645825a5cb6bac0d464d0ffa09126c922e44e52",
+      "files": [
+        "400Regular_Italic/PlayfairDisplay_400Regular_Italic.ttf",
+        "400Regular/PlayfairDisplay_400Regular.ttf",
+        "700Bold_Italic/PlayfairDisplay_700Bold_Italic.ttf",
+        "700Bold/PlayfairDisplay_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "source-sans-3",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/source-sans-3/-/source-sans-3-0.4.2.tgz",
+      "sha256": "8e2fe4d157e379076a3874f91e4402208311bcb77ccc1ba08568380491b2744c",
+      "files": [
+        "400Regular_Italic/SourceSans3_400Regular_Italic.ttf",
+        "400Regular/SourceSans3_400Regular.ttf",
+        "700Bold_Italic/SourceSans3_700Bold_Italic.ttf",
+        "700Bold/SourceSans3_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "inter",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/inter/-/inter-0.4.3.tgz",
+      "sha256": "ce7557da2ece87820d79ca4dc58d6f34765d00292361c303e8311acd3eba8884",
+      "files": [
+        "400Regular_Italic/Inter_400Regular_Italic.ttf",
+        "400Regular/Inter_400Regular.ttf",
+        "700Bold_Italic/Inter_700Bold_Italic.ttf",
+        "700Bold/Inter_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "oswald",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/oswald/-/oswald-0.4.2.tgz",
+      "sha256": "0cc1d71781b4a5c6c0e6f8b346a71e3f898529e5343ffe34911f98232af2e78c",
+      "files": [
+        "400Regular/Oswald_400Regular.ttf",
+        "700Bold/Oswald_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "quicksand",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/quicksand/-/quicksand-0.4.1.tgz",
+      "sha256": "c77da42ff49d2b5355760fecd68bb35a6cb561353adea3ad589ce7122d9f4e8f",
+      "files": [
+        "400Regular/Quicksand_400Regular.ttf",
+        "700Bold/Quicksand_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "dancing-script",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/dancing-script/-/dancing-script-0.4.2.tgz",
+      "sha256": "b0468b3ab5c79df6ef599349a283ffd342d3caf5d7ead9a41520767499627130",
+      "files": [
+        "400Regular/DancingScript_400Regular.ttf",
+        "700Bold/DancingScript_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "pacifico",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/pacifico/-/pacifico-0.4.1.tgz",
+      "sha256": "0db305f7c2a715a876071a53dc42b847e73d5072ca0853e1e4991164ab06d83f",
+      "files": [
+        "400Regular/Pacifico_400Regular.ttf"
+      ]
+    },
+    {
+      "name": "lobster",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/lobster/-/lobster-0.4.1.tgz",
+      "sha256": "4e7e547d76af49b554c23565bbf965f0757196da6ac3f755a3be89c37179d4be",
+      "files": [
+        "400Regular/Lobster_400Regular.ttf"
+      ]
+    },
+    {
+      "name": "patrick-hand",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/patrick-hand/-/patrick-hand-0.4.1.tgz",
+      "sha256": "94b76c78752c8c11c36802eeac282c4c467599150800065e426f94e37212b0c5",
+      "files": [
+        "400Regular/PatrickHand_400Regular.ttf"
+      ]
+    },
+    {
+      "name": "charm",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/charm/-/charm-0.4.1.tgz",
+      "sha256": "46f77aacc0a24dd096e35a6bde1845ab574be6ea25d85b613b72dc4972cf9c3b",
+      "files": [
+        "400Regular/Charm_400Regular.ttf",
+        "700Bold/Charm_700Bold.ttf"
+      ]
+    }
+  ]
+}

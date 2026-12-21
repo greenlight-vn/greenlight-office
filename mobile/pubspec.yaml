@@ -1,0 +1,45 @@
+name: greenlight_office
+description: "GreenLight Office cho Android và iOS"
+publish_to: 'none'
+
+# Phiên bản app di động: <tên phiên bản>+<số build>. Số build phải tăng ở mỗi lần đưa lên chợ ứng dụng.
+version: 1.4.36+9
+
+environment:
+  sdk: ^3.14.3
+
+# Mọi thư viện dưới đây đều có giấy phép tương thích với GNU AGPL v3 của GreenLight Office
+# (MIT, BSD, Apache-2.0). Thêm thư viện mới: kiểm tra giấy phép trước, và không dùng thư viện
+# đóng (vd. Google ML Kit). Bảng giấy phép: mobile/README.md.
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  webview_flutter: ^4.14.1          # WebView chạy lõi web (plugin chính thức của Flutter)
+  webview_flutter_android: ^4.14.1  # tùy chọn riêng của Android (hộp chọn tệp, gỡ lỗi)
+  webview_flutter_wkwebview: ^3.27.2 # tùy chọn riêng của iOS
+  file_picker: ^13.6.3           # hộp chọn tệp / lưu tệp của hệ điều hành
+  share_plus: ^13.3.1            # bảng chia sẻ
+  path_provider: ^2.1.6          # thư mục riêng của app
+  archive: ^4.7.1                # giải nén assets/web.zip
+  url_launcher: ^6.3.3           # mở liên kết bằng trình duyệt
+  package_info_plus: ^10.2.2     # số phiên bản
+  path: ^1.9.1
+  flutter_zxing: ^4.2.0          # quét mã QR / mã vạch (zxing-cpp, chạy trên máy)
+  image_picker: ^1.2.4           # chụp ảnh / chọn ảnh để quét giấy tờ
+  image: ^4.13.1                 # cắt, nắn thẳng, lọc màu ảnh quét
+  pdf: ^3.13.1                   # ghép ảnh quét thành PDF
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    # Lõi web đóng gói. Sinh bằng: node mobile/tool/build_web.mjs (không lưu trong git)
+    - assets/web.zip
+    - assets/web.stamp
+    - assets/client-licenses.txt

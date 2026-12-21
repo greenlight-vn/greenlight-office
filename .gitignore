@@ -1,0 +1,49 @@
+# Thư viện & bản build
+node_modules/
+app/dist/
+desktop/bin/
+desktop/obj/
+desktop/installer/out/
+desktop/installer/*.zip
+desktop/installer/pdfium-cache/
+*.exe
+*.zip
+*.log
+*.tmp
+
+# Dữ liệu & bí mật trên máy chủ (không bao giờ đưa vào git)
+server/data/
+.env
+.env.*
+*.pem
+*.key
+ai-secret.json
+session-secret
+
+# Cấu hình riêng của máy / công cụ
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop/out/
+
+# ONLYOFFICE: gói tải về và bản đã giải nén (node onlyoffice/fetch.mjs)
+onlyoffice/.cache/
+onlyoffice/dist/
+onlyoffice/test/**/bin/
+onlyoffice/test/**/obj/
+e2e-out/
+
+# Trang giới thiệu/điều khoản: HTML sinh từ app/scripts/site.mjs khi build
+app/public/site/**/*.html
+# Tệp phụ của PDF.js (wasm, CMap, phông chuẩn) chép từ node_modules khi dev/build: app/scripts/pdfjs-assets.mjs
+app/public/pdfjs/
+# Tệp IExpress do build.ps1 sinh ra (chứa đường dẫn của máy dựng)
+desktop/installer/setup.sed
+
+*.jks
+*.keystore
+*.pfx
+*.p12
+key.properties
+*.mobileprovision

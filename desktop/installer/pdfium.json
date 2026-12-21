@@ -1,0 +1,7 @@
+{
+  "comment": "In nét (desktop/PdfiumPrint.cs): bản PDFium Windows x64 đóng kèm bộ cài thành GLPdfium.dll. build.ps1 chỉ dùng tệp khớp sha256 dưới đây. Đổi bản: cập nhật cả 4 trường rồi kiểm thử in lại.",
+  "release": "chromium/8206",
+  "version": "161.0.8206.0",
+  "url": "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8206/pdfium-win-x64.tgz",
+  "sha256": "6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489"
+}

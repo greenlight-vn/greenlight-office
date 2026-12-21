@@ -1,0 +1,224 @@
+/* Giao diện app di động (vỏ Flutter). Chỉ có hiệu lực khi <html> có lớp gl-mobile (app/src/mobile.ts). */
+
+/* Thanh tiêu đề kiểu máy tính (thẻ tài liệu, Truy nhập Nhanh, ngôn ngữ): app di động có màn hình chính riêng */
+.gl-mobile .titlebar { display: none !important; }
+/* Không in trong app di động; không có thẻ Tệp (Backstage) */
+.gl-mobile [data-command="print"], .gl-mobile .ribbon-tabs .file-tab { display: none !important; }
+.gl-mobile .qat-btn:has([data-command="print"]), .gl-mobile .big:has([data-command="print"]) { display: none !important; }
+
+/* Thanh trên: dải xanh ngọc GreenLight, nút quay lại và tên tệp gọn */
+.m-top { display: flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 54px; padding: 0 8px;
+  background: linear-gradient(135deg, #135429 0%, #1b7a3b 100%); color: #fff;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .14); }
+.m-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.m-title b { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-title span { font-size: 12px; opacity: .82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-icon { flex-shrink: 0; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer; transition: background-color .15s; }
+.m-icon:active { background: rgba(255, 255, 255, .18); }
+.m-icon:disabled { opacity: .4; }
+.m-icon svg { stroke: currentColor; }
+
+/* Thanh nút lớn ở dưới cùng: gọn thấp hơn để chừa nhiều không gian xem tài liệu */
+.m-bottom { display: flex; flex-shrink: 0; gap: 4px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+  background: #fff; border-top: 1px solid #e2ece5; box-shadow: 0 -4px 16px rgba(15, 23, 42, .08); }
+.m-bottom button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px;
+  border: 0; border-radius: 10px; background: transparent; color: #1f2e24; font: inherit; font-size: 10.5px; font-weight: 500; cursor: pointer;
+  transition: background-color .15s; }
+.m-bottom button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.m-bottom button:active { background: #eef4f0; }
+.m-bottom button:disabled { opacity: .4; }
+.m-bottom button.primary { flex: 1.15; background: #1b8a3a; color: #fff; font-weight: 600;
+  box-shadow: 0 4px 12px rgba(27, 138, 58, .28); }
+.m-bottom button.primary:active { background: #156d2d; }
+.m-bottom svg { stroke: currentColor; }
+[data-theme="dark"] .m-bottom { background: #16201a; border-top-color: #29382e; }
+[data-theme="dark"] .m-bottom button { color: #e2ede6; }
+[data-theme="dark"] .m-bottom button:active { background: rgba(255, 255, 255, .1); }
+
+/* Khung xem tài liệu: chỉ còn thanh trên, tài liệu, thanh dưới */
+.gl-mobile .docwin.m-view .doc-area { touch-action: pan-x pan-y; }
+/* Chế độ chỉnh sửa: menu gọn, cuộn chạm mượt */
+.gl-mobile .docwin.m-edit .ribbon-tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; min-height: 38px; align-items: center; }
+.gl-mobile .docwin.m-edit .ribbon-body { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.gl-mobile .docwin.m-edit .statusbar { display: none; }
+.gl-mobile .docwin.m-edit .doc-area { touch-action: pan-x pan-y; }
+
+/* Cảm ứng mượt, chống nháy chọn chữ ngoài thanh công cụ & tối ưu bút S Pen / chuột trên tablet */
+.gl-mobile .m-top, .gl-mobile .m-bottom, .gl-mobile .ribbon, .gl-mobile .ribbon-tabs,
+.gl-mobile .ribbon-body, .gl-mobile .rtab, .gl-mobile .rb, .gl-mobile .big {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gl-mobile .doc-area, .gl-mobile .writer-canvas {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+.gl-mobile .tiptap, .gl-mobile .ProseMirror, .gl-mobile input, .gl-mobile textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.gl-tablet .m-top { min-height: 52px; padding: 0 12px; }
+.gl-tablet .ribbon-tabs { min-height: 40px; gap: 4px; padding: 0 8px; }
+.gl-tablet .rtab { padding: 7px 14px; font-size: 13.5px; }
+.gl-tablet .rb { min-width: 32px; height: 28px; padding: 0 6px; }
+.gl-tablet .rb-big { min-width: 52px; height: 68px; padding: 4px 6px; }
+@media (hover: hover) {
+  .m-icon:hover { background: rgba(255, 255, 255, .14); }
+  .m-bottom button:hover { background: #eef4f0; }
+  .m-bottom button.primary:hover { background: #15742f; }
+  [data-theme="dark"] .m-bottom button:hover { background: rgba(255, 255, 255, .08); }
+  .gl-tablet .rb:hover:not(:disabled) { border-radius: 6px; }
+}
+
+/* Trình quản lý tệp nén (.zip, .rar) trên điện thoại / máy tính bảng */
+.gl-mobile .archive-bar { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+.gl-mobile .archive-search { width: 100%; min-width: 0; }
+.gl-mobile .archive-table th:nth-child(5),
+.gl-mobile .archive-table td:nth-child(5),
+.gl-mobile .archive-table th:nth-child(6),
+.gl-mobile .archive-table td:nth-child(6),
+.gl-mobile .arch-open-hint { display: none; }
+
+/* Keep the left edge reachable at every zoom level. */
+.gl-mobile .m-view .pdf-stack { padding-inline: 12px; }
+.gl-mobile .m-view .pdf-page { overflow: hidden; }
+.gl-mobile .writer-page { zoom: var(--z); }
+.gl-mobile .engine-image { display: block; place-items: start; padding: 12px; }
+.gl-mobile .img-stage { width: max-content; height: max-content; }
+.gl-mobile .grid-wrap, .gl-mobile .engine-image { touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.gl-mobile .m-view .docx-host .docx-wrapper { padding-inline: 0 !important; }
+
+/* Tối ưu mượt mà cho iPhone / iPad (WKWebView, Safe Area, Apple Pencil / Trackpad) */
+html.gl-ios, html.gl-ios body {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+.gl-ios .m-top {
+  padding-left: max(8px, env(safe-area-inset-left));
+  padding-right: max(8px, env(safe-area-inset-right));
+}
+.gl-ios .m-bottom {
+  padding-left: max(6px, env(safe-area-inset-left));
+  padding-right: max(6px, env(safe-area-inset-right));
+  padding-bottom: calc(4px + env(safe-area-inset-bottom));
+}
+.gl-ios input[type="text"],
+.gl-ios input[type="search"],
+.gl-ios input[type="number"],
+.gl-ios select,
+.gl-ios textarea {
+  font-size: max(16px, 1em);
+}
+@media (pointer: fine) {
+  .gl-ios .rtab:hover,
+  .gl-ios .rb:hover:not(:disabled),
+  .gl-ios .m-icon:hover,
+  .gl-ios .m-bottom button:hover {
+    background-color: rgba(27, 138, 58, .12);
+  }
+}
+
+/* Keep the sticky background as wide as the zoomed paper even at scrollLeft > 0.
+   Only the horizontal axis follows page zoom. Drag offsets still use --z. */
+.gl-mobile .writer-canvas > .ruler-h-wrap {
+  width: max-content;
+  min-width: 100%;
+  height: 24px;
+  padding: 0 0 2px;
+  background: var(--canvas, #dde3e9);
+  z-index: 12;
+}
+.gl-mobile .writer-canvas > .writer-page { isolation: isolate; }
+.gl-mobile .ruler-h-wrap > .ruler-h {
+  flex: none;
+  transform-origin: top center;
+  transform: scaleY(calc(1 / var(--z)));
+}
+.gl-mobile .ruler-h .rt-num {
+  transform: translateX(-50%) scaleX(calc(1 / var(--z)));
+}
+.gl-mobile .ruler-h .r-tip { transform: translateX(-50%) scaleX(calc(1 / var(--z))); }
+
+@media screen and (orientation: landscape) and (min-width: 600px) {
+  .gl-tablet .docwin.m-edit.kind-writer {
+    position: relative;
+    --tabs-space: clamp(204px, 32vw, 350px);
+  }
+  .gl-tablet .kind-writer.m-edit > .m-top {
+    height: 40px; min-height: 40px; gap: 2px; padding-inline: 4px;
+  }
+  .gl-tablet .kind-writer.m-edit .m-icon { width: 40px; height: 40px; }
+  .gl-tablet .kind-writer.m-edit .m-title {
+    flex-direction: row; align-items: center; gap: 8px; margin-right: var(--tabs-space);
+  }
+  .gl-tablet .kind-writer.m-edit .m-title b { font-size: 14px; }
+  .gl-tablet .kind-writer.m-edit .m-title span { flex-shrink: 0; max-width: 40%; }
+  .gl-tablet .docwin.kind-writer.m-edit > .ribbon {
+    position: absolute; top: 0; right: 174px; width: var(--tabs-space);
+    background: transparent; zoom: 1; z-index: 2;
+  }
+  .gl-tablet .docwin.kind-writer.m-edit .ribbon-tabs {
+    height: 40px; min-height: 40px; max-height: 40px;
+    background: transparent; padding: 0; overflow-y: hidden;
+  }
+  .gl-tablet .kind-writer.m-edit .ribbon-tabs .rtab {
+    color: white; height: 36px; padding: 0 10px; flex: none; white-space: nowrap;
+  }
+  .gl-tablet .kind-writer.m-edit .ribbon-tabs .rtab:is(.on,:hover) {
+    color: white; background: #ffffff26;
+  }
+  .gl-tablet .kind-writer.m-edit .rtab-right { margin-left: 4px; }
+  .gl-tablet .kind-writer.m-edit .writer > .ribbon-body {
+    height: 44px; min-height: 44px; max-height: 44px; padding: 2px 4px;
+    align-items: center; flex-wrap: nowrap; overflow: auto hidden;
+    scrollbar-width: none; touch-action: pan-x;
+  }
+  .gl-tablet .kind-writer.m-edit .writer > .ribbon-body :is(.rgroup-items,.rcol,.rrow) {
+    flex-direction: row; align-items: center; height: 38px; gap: 2px;
+    flex-wrap: nowrap; padding-block: 0; white-space: nowrap;
+  }
+  .gl-tablet .kind-writer.m-edit .writer > .ribbon-body :is(.rgroup-label,.style-box span) { display: none; }
+  .gl-tablet .kind-writer.m-edit .writer > .ribbon-body :is(.big,.rb,.rb-big,.style-box) {
+    height: 36px; flex-direction: row; align-items: center; padding: 0 6px;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .gl-tablet .kind-writer.m-edit .writer > .ribbon-body .big svg { width: 20px; height: 20px; margin: 0; }
+  .gl-tablet .kind-writer.m-edit .writer > .ribbon-body .styles { height: 38px; padding: 0; }
+}
+
+/* Flutter SafeArea already reserves the system navigation area outside the WebView. */
+.gl-mobile:is(.gl-android, .gl-ios) .m-view > .m-bottom {
+  box-sizing: border-box;
+  flex: 0 0 26px;
+  height: 26px;
+  padding-block: 0;
+  gap: 2px;
+}
+.gl-mobile:is(.gl-android, .gl-ios) .m-view > .m-bottom button {
+  flex: 1 1 auto;
+  flex-direction: row;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+.gl-mobile:is(.gl-android, .gl-ios) .m-view > .m-bottom svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 380px) {
+  .gl-mobile:is(.gl-android, .gl-ios) .m-view > .m-bottom button {
+    gap: 2px;
+    padding-inline: 1px;
+    font-size: 10.5px;
+  }
+}

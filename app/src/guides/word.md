@@ -1,0 +1,114 @@
+# Hướng dẫn sử dụng GreenLight Document (Word)
+
+**Định dạng hỗ trợ:**
+- Soạn thảo & lưu trực tiếp: `.docx`, `.docm`, `.dotx`, `.txt`, `.md`, `.log`
+- Mở xem / chuyển đổi qua máy chủ GreenLight sang PDF: `.doc`, `.dot`, `.rtf`, `.odt`
+
+---
+
+## 0. Trình soạn ONLYOFFICE trong app Windows (mặc định)
+
+Bộ cài Windows kèm lõi ONLYOFFICE. Tệp Văn bản (`.docx`, `.doc`, `.rtf`, `.odt`...) luôn mở bằng **trình soạn ONLYOFFICE** chạy ngay trên máy, không cần mạng và không cần máy chủ. Trang in, bảng, ảnh, đầu trang/chân trang hiển thị sát với Microsoft Word. Từ 1.4.27 không còn mục chọn trình soạn trong Tùy chọn.
+- **Mở tệp:** tệp mở thẳng vào trình soạn, sửa được ngay; không còn Dạng xem được Bảo vệ và nút **Cho phép Soạn thảo** (từ 1.4.31). Trợ lý AI cũng dùng được ngay sau khi mở. `.doc`, `.rtf`, `.odt` được đổi ngay trên máy: `.rtf` và `.odt` lưu lại đúng định dạng của tệp, `.doc` / `.dot` lưu thành `.docx` (app hỏi nơi lưu một lần). Tệp `.txt`, `.log`, `.md` vẫn mở ở dạng xem; bấm **Cho phép Soạn thảo** để chuyển thành `.docx` và sửa. Máy không có lõi ONLYOFFICE (bản web) và app di động vẫn mở ở dạng xem trước.
+- **Thanh công cụ:** các thẻ Trang đầu, Chèn, Bố cục, Tham chiếu, Cộng tác, Xem... là của ONLYOFFICE (đủ kiểu đoạn, mục lục, chú thích cuối trang, biểu đồ, hình, phương trình, theo dõi thay đổi, nhận xét). Các thẻ và nút mô tả ở mục A bên dưới thuộc trình soạn dự phòng.
+- **Thẻ Tệp:** chỉ có một thẻ **Tệp** của GreenLight (góc trái trên cùng). Thẻ Tệp riêng của ONLYOFFICE đã được ẩn để khỏi trùng. Chữ ONLYOFFICE nằm ở góc phải thanh thẻ.
+- **Thông tin ONLYOFFICE:** nút chữ i (Giới thiệu) ở thanh bên trái của trình soạn đã được ẩn. Logo ONLYOFFICE, phiên bản lõi, thông tin Ascensio System SIA và câu ghi nhận nhãn hiệu xem tại `Tệp > Tùy chọn > Thông tin ứng dụng`.
+- **Ngôn ngữ của chữ:** danh sách ngôn ngữ ở thanh trạng thái (góc phải dưới), thẻ Cộng tác và menu chuột phải chỉ còn Tiếng Việt, English (United States) và English (United Kingdom). Tài liệu có sẵn chữ ở ngôn ngữ khác vẫn mở và hiện tên ngôn ngữ đó bình thường, chỉ là không chọn được ngôn ngữ khác từ danh sách.
+- **Lưu:** `Ctrl+S` hoặc Tệp > Lưu ghi thẳng lên tệp `.docx` đang mở, không hỏi lại (tệp mới hoặc tệp `.doc`/`.rtf`/`.odt` vừa đổi sang `.docx` thì hỏi nơi lưu lần đầu). Nút Lưu của ONLYOFFICE cũng lưu như vậy.
+- **Lưu thành:** Tệp > Lưu thành: gõ tên, chọn `.docx` hoặc `.pdf`; ô **Lưu vào** hiện thư mục sẽ lưu, bấm **Chọn thư mục…** để mở hộp thoại của Windows chọn nơi lưu và tên tệp, rồi bấm Lưu. Tệp > Thông tin hiện **Vị trí** của tệp đang mở. Tự động lưu mỗi 2 phút và hộp hỏi lưu khi đóng: xem mục C của Hướng dẫn chung.
+- **In:** `Ctrl+P` hoặc Tệp > In của GreenLight (xem trước, chọn máy in). PDF được tạo trên máy đúng như trang đang thấy rồi in bằng **In nét** (mặc định: gửi thẳng PDF tới máy in, chữ sắc nét như in từ Word, đúng 100%) hoặc **In tương thích** (ảnh 600 dpi như các bản trước). Nút gạt đổi chế độ nằm dưới ô Máy in; đổi khổ giấy, hướng, lề hoặc số trang mỗi tờ thì app tự dùng In tương thích và ghi lý do dưới nút In.
+  - Khi để **Khổ giấy của tài liệu**, nếu máy in không có khổ đó (vd. văn bản khổ Letter 21,59 cm mà máy in chỉ có A4), app tự co trang vừa khổ giấy của máy in để bảng/chữ sát mép phải không bị hụt, và ghi chú điều này dưới phần Cài đặt (như tùy chọn "Scale content for A4 or 8.5 x 11" của Word). Muốn in đúng kích thước thì chọn khổ giấy cụ thể.
+  - Trang ngang nằm giữa văn bản dọc (thường chứa bảng rộng) được xoay 90° để in trọn trên cùng loại giấy, không bị kéo méo.
+- **Chèn ảnh, dán ảnh, biểu đồ, danh sách phông của máy:** dùng được khi không có mạng.
+- **Phông chữ tiếng Việt:** danh sách phông gồm mọi phông cài trong Windows và 18 bộ phông Unicode có đủ dấu tiếng Việt cài kèm app (Be Vietnam Pro, Roboto, Open Sans, Noto Sans, Noto Serif, Montserrat, Nunito, Lora, Playfair Display, Source Sans 3, Inter, Oswald, Quicksand, Dancing Script, Pacifico, Lobster, Patrick Hand, Charm; giấy phép mở OFL). Tài liệu dùng phông đời cũ (`.VnTime`, `VNI-Times`...) hiển thị đúng khi máy có cài phông đó; các phông này không có giấy phép mở nên app không kèm theo. Ô kiểu (Thường, Tiêu đề 1...) ở thẻ Trang đầu hiện đúng dấu kể cả khi kiểu dùng phông đời cũ.
+- **Trợ lý AI:** bấm `✦ AI` ở góc phải trên cùng, khung AI mở bên phải trình soạn và thao tác trực tiếp trên tài liệu (xem mục B).
+- **Macro:** không chạy macro trong tài liệu (đã tắt để an toàn và giảm dung lượng bộ cài).
+- **Trình soạn dự phòng:** máy không có lõi (bản web) hoặc lõi lỗi thì app tự dùng trình soạn cũ của GreenLight; màn hình báo lỗi có nút "Dùng trình soạn cũ" (chỉ áp dụng tới khi đóng app). Nhật ký của lõi nằm ở `%LOCALAPPDATA%\GreenLightOffice\onlyoffice\engine.log`.
+
+---
+
+## A. Thao tác trên giao diện (trình soạn dự phòng của GreenLight)
+
+### 1. Các thẻ (Tab) trên thanh Ribbon
+- **Tệp (File):** Thông tin tài liệu (số trang, số từ), Mở tệp, Lưu (`Ctrl+S`), Lưu thành (`.docx` hoặc xuất `.pdf`), In (`Ctrl+P`), Đóng tệp, Tùy chọn (giao diện, tên người dùng, máy in mặc định, Trợ lý AI).
+- **Trang chủ (Home):** Hoàn tác/Làm lại, Dán/Sao chép/Cắt, Phông chữ, Cỡ chữ, Đậm (`Ctrl+B`), Nghiêng (`Ctrl+I`), Gạch chân (`Ctrl+U`), Gạch ngang chữ, Chỉ số trên/dưới, Màu chữ, Tô sáng nền chữ (Highlight), Căn lề (Trái, Giữa, Phải, Đều hai bên), Khoảng cách dòng, Danh sách chấm tròn (`•`) / Đánh số (`1.`), Giảm/Tăng thụt lề, Tìm kiếm (`Ctrl+F`) & Thay thế (`Ctrl+H`).
+- **Chèn (Insert):** Chèn Bảng, Chèn Ảnh từ máy, Chèn Liên kết, Ngắt trang, Đầu trang & Chân trang (Header/Footer + Logo + Số trang).
+- **Bố cục trang (Page Layout):** Khổ giấy (A4, Letter, A3...), Hướng giấy (Dọc / Ngang), Căn lề trang (trên/dưới/trái/phải theo cm), Số trang.
+- **Xem lại (Review):** Thêm, trả lời và xóa Nhận xét (Comments), Bật/tắt ngăn nhận xét.
+- **Xem (View):** Thu phóng (`Zoom`), Xem 1 trang / Nhiều trang cạnh nhau, Bật/tắt Ngăn Dẫn hướng (Navigation Pane).
+- **Tab ngữ cảnh (tự hiện khi chọn đúng đối tượng):**
+  - *Công cụ Bảng > Bố cục (Layout):* Thêm/xóa hàng & cột, gộp/tách ô, căn lề ô, màu nền ô, kẻ viền bảng.
+  - *Công cụ Ảnh > Định dạng (Format):* nhóm **Sắp xếp (Arrange)** có nút **Ngắt Dòng Văn bản (Wrap Text)** để đổi kiểu bố trí chữ quanh ảnh, 3 nút căn trái/giữa/phải, Xoay; ngoài ra có cắt ảnh, đổi kích thước, chỉnh màu.
+
+### 1a. Sắp xếp ảnh như Word (Tùy chọn Bố trí)
+- Bấm vào ảnh: cạnh góc phải trên của ảnh hiện nút **Tùy chọn Bố trí (Layout Options)**. Bấm nút đó (hoặc *Định dạng > Ngắt Dòng Văn bản*) để chọn kiểu:
+  - `inline` **Cùng dòng với chữ**: ảnh nằm trong dòng như một ký tự.
+  - `square` **Hình vuông**, `tight` **Sát**, `through` **Xuyên qua**: chữ chạy bao quanh ảnh.
+  - `topBottom` **Trên và dưới**: chữ chỉ nằm phía trên và phía dưới ảnh; hai ảnh cùng độ cao đứng cạnh nhau thành một hàng.
+  - `behind` **Sau chữ**, `front` **Trước chữ**: ảnh nằm tự do, không đẩy chữ.
+- Mọi kiểu trừ *Cùng dòng với chữ* là **ảnh nổi**: ảnh neo vào một đoạn văn và đặt theo toạ độ giống Word (ngang tính từ mép trái vùng chữ hoặc ô bảng, dọc tính từ đầu đoạn neo). Đổi ảnh từ cùng dòng sang nổi thì ảnh giữ nguyên chỗ đang hiển thị.
+- **Di chuyển ảnh nổi:** kéo ảnh bằng chuột tới chỗ mới (ảnh tự neo vào đoạn ở chỗ thả), hoặc chọn ảnh rồi bấm phím mũi tên để nhích 8px (giữ `Ctrl` để nhích 1px). Mục **Vị trí (Position)** trong Tùy chọn Bố trí và 3 nút căn ở thẻ Định dạng đưa ảnh về trái / giữa / phải vùng chữ.
+- Ảnh nổi dài quá phần còn lại của trang ở lại trang của đoạn neo và lấn xuống lề dưới như Word; chữ phía sau sang trang kế.
+- Khi mở `.docx` từ Word/WPS, ứng dụng giữ vị trí, kiểu bao chữ, khoảng cách tới chữ, phần cắt (crop) của ảnh và các **hộp chữ (Text Box)** nổi; hộp chữ sửa được nội dung ngay trong khung. Lưu lại `.docx` vẫn giữ các bố trí này để mở tiếp bằng Word.
+
+### 2. Thanh khối nhanh cạnh đoạn (`BlockMenu`)
+- Di chuột vào lề trái một đoạn văn bản ở chế độ xem trang in sẽ thấy nút **`⋮⋮`**.
+- Nhấp vào `⋮⋮` để:
+  - Đánh dấu đoạn thành đề mục **`H1` – `H5`** (hiện ngay trong Ngăn Dẫn hướng mà vẫn giữ nguyên định dạng).
+  - Bấm **`T`** để đưa về đoạn văn bản thường (ẩn khỏi Ngăn Dẫn hướng).
+  - Căn lề nhanh (Trái / Giữa / Phải / Đều) hoặc bật Ngăn Dẫn hướng.
+
+### 3. Phím tắt thường dùng
+- `Ctrl + S`: Lưu tài liệu (ghi đè tệp gốc; có tự động lưu mỗi 2 phút vào thư mục tạm, xem Hướng dẫn chung)
+- `Ctrl + Z` / `Ctrl + Y`: Hoàn tác / Làm lại
+- `Ctrl + B` / `I` / `U`: Đậm / Nghiêng / Gạch chân
+- `Ctrl + F` / `Ctrl + H`: Tìm kiếm / Thay thế
+- `Ctrl + P`: Mở trang In (chọn máy in, số bản) như Word (trước đây phím này mở nhầm trang Thông tin)
+- `Ctrl + F2`: Xem trước khi in (trình soạn cũ); với trình soạn ONLYOFFICE là mở trang In
+- `F12` hoặc `Ctrl + Shift + S`: Mở trang Lưu Như · `Alt + F`: Mở thẻ Tệp
+- `Ctrl + E` / `L` / `R` / `J`: Căn giữa / trái / phải / đều · `Ctrl + ]` / `Ctrl + [`: Tăng / giảm cỡ chữ · `Ctrl + K`: Chèn liên kết · `Ctrl + Enter`: Ngắt trang
+- Các phím của app (`Ctrl + S`, `Ctrl + P`, `F12`, `Ctrl + N`, `Ctrl + O`, `Ctrl + W`, `Ctrl + Tab`, `F1`, `Alt + F`) bấm ngay trong trình soạn ONLYOFFICE vẫn được app xử lý; `F5`/`Ctrl + R` bị chặn để không tải lại mất văn bản
+
+---
+
+## B. Trợ lý AI (`✦ AI`) — Tự thao tác trực tiếp trên tài liệu Word
+
+Khi người dùng bật `✦ AI`, AI nhìn thấy HTML hiện tại (`<document>`), phần chữ đang bôi đen (`<selection>`) và thiết lập trang (`<page_setup>`), đồng thời có thể đính kèm ảnh, PDF, Word, Excel hoặc file văn bản.
+
+### Danh sách công cụ AI gọi trực tiếp
+- `read_document`: Đọc lại toàn bộ nội dung HTML hiện tại của tài liệu.
+- `insert_content`: Chèn nội dung HTML vào vị trí con trỏ (`cursor`), đầu trang (`start`) hoặc cuối trang (`end`).
+- `replace_selection`: Thay thế đoạn văn bản người dùng đang bôi đen (hoặc chèn tại con trỏ).
+- `replace_document`: Thay toàn bộ nội dung tài liệu (chỉ dùng khi viết lại phần lớn văn bản).
+- `find_and_replace`: Tìm và thay thế chữ hàng loạt trong đoạn văn bản mà vẫn giữ định dạng xung quanh.
+- `insert_attachment_image`: Chèn ảnh người dùng vừa đính kèm trong khung chat vào tài liệu (`width_px`, vị trí `cursor`/`start`/`end`).
+- `set_image_layout`: Chỉnh vị trí, kích thước và kiểu bao chữ của ảnh theo số thứ tự ảnh trong tài liệu (`image_index`, bắt đầu từ 1). `wrap`: `inline`/`square`/`tight`/`through`/`topBottom`/`behind`/`front`. Với ảnh nổi (mọi `wrap` trừ `inline`): `side` = `left`/`center`/`right` căn theo vùng chữ, hoặc `x` = px tính từ mép trái vùng chữ (ô bảng) và `y` = px tính từ đầu đoạn văn chứa ảnh. `width` = bề rộng px (chiều cao giữ tỉ lệ). Trong `<document>`, các giá trị này là thuộc tính `data-wrap`, `data-side`, `data-ox`, `data-oy` của thẻ `img`; hộp chữ nổi là khối `<div data-textframe>` (giữ nguyên khi sửa nội dung xung quanh).
+- `get_page_setup`: Xem khổ giấy, hướng giấy, lề, Header/Footer, Logo và Số trang.
+- `set_header_footer`: Sửa chữ, căn lề và chèn/chỉnh logo ở Đầu trang (Header) hoặc Chân trang (Footer) lặp lại trên mọi trang (hỗ trợ đặt logo cùng dòng với chữ bằng `square` hoặc `behind`).
+- `set_page_setup`: Đổi khổ giấy, hướng dọc/ngang, lề trang (cm) và bật/tắt số trang.
+
+### Trong trình soạn ONLYOFFICE (mặc định trên app Windows)
+AI dùng bộ công cụ sau, thao tác thẳng vào tài liệu đang mở:
+- `read_document`: đọc nội dung tài liệu dạng HTML.
+- `insert_content`: chèn HTML (tiêu đề, đoạn, danh sách, bảng) tại con trỏ, đầu hoặc cuối tài liệu.
+- `replace_selection`: thay phần đang bôi đen.
+- `find_and_replace`: tìm và thay chữ trong toàn tài liệu, giữ định dạng.
+- `replace_document`: thay toàn bộ nội dung (chỉ khi viết lại phần lớn văn bản).
+- `insert_attachment_image`: chèn ảnh vừa đính kèm trong khung chat; `position` = `cursor`/`start`/`end`, hoặc `after_text` = một đoạn chữ để chèn ảnh ngay sau đoạn văn chứa chữ đó.
+- `get_page_setup` / `set_page_setup`: xem và đổi khổ giấy, hướng giấy, lề (cm).
+
+Thao tác trên nội dung ĐÃ CÓ trong tài liệu (không gõ lại, không dựng lại tài liệu):
+- `format_text`: tìm chữ (`find`, `match_case`, `occurrence` = chỉ lần xuất hiện thứ N) rồi đặt định dạng lên đúng các chữ đó: `highlight` (bôi màu: `yellow`, `green`, `cyan`... hoặc `#RRGGBB`, `none` để bỏ), `bold`, `italic`, `underline`, `strikeout`, `color`, `font_size` (pt), `font_family`. Bỏ `find` thì áp dụng cho phần người dùng đang bôi đen. Tìm được cả khi chữ bị chia thành nhiều mảnh nhỏ (tệp chuyển từ PDF sang). Đây là công cụ để "bôi vàng", "tô đỏ", "in đậm" một từ hay cụm từ. KHÔNG đưa thẻ HTML vào `find_and_replace`: chuỗi thay thế ở đó là chữ thuần.
+- `format_paragraphs`: định dạng cả đoạn văn chứa chữ tìm được (hoặc đoạn đang chọn, hoặc `all: true` cho mọi đoạn): `align` (`left`/`center`/`right`/`justify`), `line_spacing` (1, 1.15, 1.5...), `space_before`/`space_after` (pt), `indent_first_line`/`indent_left` (cm), `style` (tên kiểu như `Heading 1`, `Title`, `Normal`).
+- `get_tables`: liệt kê các bảng (số thứ tự, số hàng, số cột, chữ từng ô). Gọi trước khi sửa bảng.
+- `edit_table`: sửa cấu trúc và chữ trong bảng có sẵn, giữ định dạng của bảng. `table` = số thứ tự bảng (từ 1), `action` = `insert_rows`, `delete_rows`, `insert_columns`, `delete_columns` (kèm `row`/`column`, `count`, `before`), `set_cells` (`row`, `column`, `values` = các hàng chữ; `null` để giữ nguyên ô), `merge_cells` (`row`, `column` đến `row2`, `column2`), `delete_table`.
+- `format_table`: định dạng ô của bảng có sẵn, cả bảng hoặc vùng `row`..`row2`, `column`..`column2`: `background` (màu nền ô, `none` để bỏ), `bold`/`italic`/`underline`/`color`/`font_size`/`font_family`, `align`, `vertical_align` (`top`/`center`/`bottom`), `border` (`style` = `single`/`double`/`dotted`/`dashed`/`none`, `size` pt, `color`), `column_width_mm`, `row_height_mm`, `table_align` (vị trí cả bảng trên trang).
+- `get_images`: liệt kê hình ảnh (và hình vẽ, biểu đồ): số thứ tự, kích thước px, chữ của đoạn chứa hình hoặc đoạn ngay trước.
+- `edit_image`: sửa hình có sẵn theo số thứ tự `image`: `width_px`/`height_px` (chỉ cho một giá trị thì giữ tỉ lệ), `wrap` (`inline`/`square`/`tight`/`through`/`topAndBottom`/`behind`/`inFront`), `align` (`left`/`center`/`right`), `x_mm`/`y_mm` (vị trí hình nổi tính từ mép trái cột chữ và đầu đoạn), `rotation` (độ), `flip_horizontal`/`flip_vertical`, `delete: true` để xóa.
+
+Chưa có trong ONLYOFFICE: `set_header_footer`. Khi người dùng cần chỉnh đầu trang/chân trang hay số trang, hãy hướng dẫn họ dùng thẻ Chèn > Đầu trang & Chân trang của ONLYOFFICE. Mọi thay đổi của AI hoàn tác được bằng `Ctrl + Z` (mỗi lần gọi công cụ là một bước).
+
+### Mẫu AI: Claude, GPT hoặc Gemini
+Mặc định là Gemini bằng tài khoản Google của người dùng (bấm Đăng nhập Google trong khung AI). Tệp > Tùy chọn > Trợ lý AI cho chọn nhà cung cấp khác và nhập API key; xem mục B của Hướng dẫn chung.
+
+**Lưu ý:** Mọi thay đổi nội dung thân bài đều có thể hoàn tác bằng `Ctrl + Z`; thay đổi Header/Footer hoặc khổ trang có thể yêu cầu AI chỉnh lại trực tiếp.
