@@ -1,6 +1,58 @@
-# GreenLight Office 1.4.43
+# GreenLight Office 1.4.47
 
-Phiên bản 1.4.43.
+Phiên bản 1.4.47.
+
+## Có gì mới trong 1.4.47
+- **Trình chiếu phủ kín màn hình:** cửa sổ app đang phóng to mà bấm `F5` thì phần chiếu kín cả màn hình, không còn hở một dải ở chỗ thanh tác vụ Windows. Nút **Toàn màn hình** khi xem PDF và ảnh cũng vậy. Bấm `Esc` thì cửa sổ trở lại đúng cỡ trước đó.
+- **Trình chiếu, giao diện tiếng Anh:** chọn EN thì mọi thẻ, nút, menu chuột phải, bảng chọn và màn hình chiếu đều là tiếng Anh, tên lệnh theo Microsoft PowerPoint. Trước đây phần này vẫn là tiếng Việt.
+- **Cửa sổ app giữ đúng cỡ:** phóng to rồi thu về nhiều lần, cửa sổ không còn cao dần lên. Lần đầu thu về, cửa sổ nằm giữa màn hình thay vì lệch ra ngoài mép.
+
+## Có gì mới trong 1.4.46
+- **Trang In gọn hơn:** bỏ nút gạt chế độ in dưới ô Máy in. Muốn đổi chế độ thì vào Tệp > Tùy chọn > **Chế độ in**.
+- **In nét** đổi tên thành **In mặc định**. Cách in và lựa chọn đã lưu trên máy giữ nguyên.
+- **Menu Tệp giống nhau ở mọi loại tệp:** nút **Tệp** ở góc trái trên có cùng kiểu, cùng chỗ ở Văn bản, Bảng tính, Trình chiếu, PDF, Ảnh và Tệp nén. Bấm vào đều mở trang Tệp với cùng danh sách: Lưu, Lưu Như, Mở, Đóng, Thông tin, Gần đây, Mới, In, Trợ giúp, Tùy chọn, Gửi phản hồi. Tệp nén không in được nên mục In mờ đi.
+- **Lưu Như** có thêm ở Trình chiếu (`.pptx`, `.pdf`), PDF, Tệp nén và tệp chỉ xem; phím `F12` dùng được ở các loại tệp này.
+- **Ảnh, Trình chiếu:** sau khi lưu sang tên khác, lần Lưu sau ghi thẳng vào tệp mới, không hỏi lại nơi lưu.
+- **Trình chiếu, làm mờ và đổi màu ngay trên trang:** bấm vào hình hoặc ảnh là hiện thanh nút nhanh bên cạnh: **Tô màu, Viền, Làm mờ, Hiệu ứng**; với ảnh là **Làm mờ, Màu ảnh, Chỉnh sáng, Cắt ảnh**. Rê chuột trên bảng màu hoặc kéo trong ô pha màu thì đối tượng đổi theo ngay, rời chuột thì trở lại.
+- **Trình chiếu, thẻ Định dạng và menu chuột phải** cho hình, ảnh, hộp chữ: kiểu mẫu, chuyển màu, đổ bóng, phát sáng, viền mềm, phản chiếu, đổi hình, cắt ảnh theo hình, đổi ảnh, đặt lại ảnh, kích thước theo cm.
+- **Trình chiếu, thao tác chuột như PowerPoint:** 8 điểm kéo quanh khung, nút xoay, đường gióng bắt dính khi di chuyển, nhấp đúp vào hình để gõ chữ bên trong, dán ảnh và chữ từ ứng dụng khác, thả tệp ảnh vào trang. Thư viện có 36 hình.
+- **Trình chiếu, giữ tệp gốc tốt hơn:** đổi màu, độ mờ, viền, vị trí, kích thước trong tệp `.pptx` có sẵn được ghi thẳng vào tệp gốc, không còn làm mất hoạt ảnh và định dạng phức tạp. Các hình như mũi tên, ngôi sao, tam giác trong tệp có sẵn hiện đúng hình thay vì thành chữ nhật.
+- **Trình chiếu, con trỏ laser:** đang chiếu bấm `Ctrl+L`, nút **Laser** ở góc dưới trái, hoặc chuột phải > **Con trỏ laser**. Có ba màu đỏ, xanh lá, xanh dương. Giữ `Ctrl` và nhấn giữ chuột trái để dùng tạm. Muốn lần chiếu nào cũng có sẵn thì bật **Con trỏ laser** ở thẻ Trình chiếu. Chuột phải khi đang chiếu nay có menu.
+- **Trình chiếu:** vừa mở tệp hoặc vừa chuyển thẻ mà bấm `F5` thì phím mũi tên, phím cách dùng được ngay, không phải bấm chuột vào trang chiếu trước.
+
+## Có gì mới trong 1.4.45
+- **Kéo thẻ ra thành cửa sổ riêng, như thẻ của Chrome** (app Windows): nắm một thẻ tệp trên thanh tiêu đề, kéo ra khỏi hàng thẻ rồi thả, tệp đó mở thành một cửa sổ GreenLight Office riêng ngay chỗ thả. Cách khác: chuột phải vào thẻ > **Chuyển sang cửa sổ mới**. Cửa sổ chỉ có một thẻ thì kéo thẻ là dời cả cửa sổ.
+- **Gộp và đổi chỗ thẻ:** kéo thẻ thả lên hàng thẻ của một cửa sổ GreenLight Office khác để gộp vào cửa sổ đó, vạch xanh báo chỗ thẻ sẽ chèn vào; cửa sổ cũ hết thẻ thì tự đóng. Kéo ngang trong hàng thẻ để đổi thứ tự các thẻ, bấm `Esc` lúc đang kéo để thôi.
+- **Phần đang sửa dở đi theo thẻ:** tệp chưa lưu sang cửa sổ mới vẫn giữ nguyên thay đổi và dấu chưa lưu, bấm `Ctrl+S` ở đó vẫn ghi đè đúng tệp gốc, bản tự động lưu cũng đi theo. Lịch sử Hoàn tác, vị trí con trỏ và vị trí cuộn không đi theo vì tài liệu được mở lại ở cửa sổ mới. Cửa sổ kia không nhận được thì thẻ hiện lại ở cửa sổ cũ, không mất gì.
+- **Nhiều cửa sổ trong một app:** tệp đang mở ở một cửa sổ mà mở lần nữa thì app đưa đúng cửa sổ và thẻ đó lên, không mở thành hai bản. Nút X chỉ đóng cửa sổ đó và hỏi lưu các tệp chưa lưu của nó; app thoát khi cửa sổ cuối cùng đóng. Cài bản cập nhật sẽ đóng mọi cửa sổ, app hỏi trước nếu còn tệp chưa lưu.
+- **Chuột trên thẻ:** bấm nút giữa (bánh xe) vào thẻ để đóng thẻ; chuột phải vào thẻ có **Chuyển sang cửa sổ mới** và **Đóng**.
+- **Mọi nút In đều mở trang In của GreenLight:** nút In ở cửa sổ xem PDF và tệp chỉ xem, nút In trên thanh công cụ của trình soạn Văn bản, và mọi lệnh In của Trình chiếu giờ mở trang `Tệp > In` (xem trước, chọn máy in, số bản, khổ giấy) thay vì hộp thoại in của Windows. Muốn dùng hộp thoại của Windows thì bấm **In bằng hộp thoại của hệ thống…** ngay trên trang In.
+- **Trình chiếu có trang In đầy đủ:** xem trước từng trang chiếu, in tất cả, trang hiện tại hoặc gõ số trang, in 2 mặt, nhiều trang mỗi tờ, **Xuất PDF** giữ khổ 16:9. In ra giấy A4 thì trang chiếu tự nằm ngang và co vừa giấy. Trang ẩn không được in.
+- **Văn bản:** mục **In phần được chọn** ở menu chuột phải mở trang In với đúng phần đang chọn, có xem trước và In nét như in cả tài liệu.
+- `Ctrl+P` / `Ctrl+F2` mở trang In ở mọi loại tệp; `Ctrl+Shift+P` và mục **In** ở menu chuột phải của cửa sổ không còn mở hộp thoại in của trình duyệt.
+- **Trình chiếu:** sửa lỗi bấm nút cài đặt trong khung Trợ lý AI rồi quay lại thì mất phần đang sửa chưa lưu.
+- **Văn bản:** sửa lỗi sau khi Lưu hoặc mở trang In đúng lúc trình soạn đang ghi nhận phần vừa gõ, có lúc app không còn nhận ra các chỉnh sửa tiếp theo: thẻ không hiện dấu chưa lưu, không tự động lưu, đóng app không hỏi lưu. Hay gặp nhất khi gõ xong vào ngay `Tệp > Lưu` với tài liệu dài.
+- **Văn bản:** lưu xong thẻ không còn hiện lại dấu chưa lưu khi không sửa gì thêm; gõ tiếp ngay sau khi lưu thì dấu hiện lại tức thì.
+- **Trợ lý AI:** thêm nút **Cập nhật model mới nhất** ở trang quản trị (mục Mô hình AI) và ở Tệp > Tùy chọn > Trợ lý AI cho cả Claude, Gemini, GPT. Chọn được ngay Claude Sonnet 5.6 và Opus 5.6; khi nhà cung cấp ra model mới chỉ cần bấm nút, không phải chờ bản cập nhật.
+- **Trang quản trị > Trợ lý AI:** trước khi đổi model cho các máy dùng khóa công ty, trang hỏi lại rồi gọi thử model đó; không dùng được thì báo lý do và giữ model cũ. Có lời nhắc khi model đang dùng sắp bị ngừng.
+- Máy dùng token công ty tặng hiện rõ model quản trị viên đang chọn (trong Tùy chọn và ở đầu khung AI).
+- Khóa API riêng của Claude: nút **Kiểm tra & lưu** gọi thử đúng kiểu yêu cầu thật của model đã chọn, nên model nào lưu được là dùng được.
+
+## Có gì mới trong 1.4.44
+- **Văn bản mở nhanh hơn:** app chuẩn bị sẵn khung trình soạn lúc rảnh, mở tệp thì đưa tài liệu vào ngay thay vì nạp lại cả trình soạn. Máy có dưới 6 GB bộ nhớ hoặc WebView2 đời cũ thì khung được nạp song song với việc đọc tệp.
+- **Bảng tính mở nhanh hơn và không làm đứng cửa sổ:** tệp Excel được đọc ở luồng riêng. Tệp khai sai vùng dữ liệu không còn làm treo app, và các ô nằm ngoài vùng khai báo không còn bị mất khi mở.
+- **PDF nhiều trang:** hiện trang đầu trước, kích thước các trang sau nạp dần. Tệp từ 2 MB trở lên mở nhẹ hơn vì không còn phải mã hoá qua lại.
+- **Trợ lý AI tốn ít token hơn:** mỗi câu hỏi chỉ gửi bản chụp tài liệu mới nhất, không gửi lại các bản cũ. Bấm Dừng giữa chừng rồi hỏi tiếp không còn báo lỗi.
+- **Mở hai tệp trùng tên ở hai thư mục** thì hiện đủ hai thẻ; danh sách Gần đây cũng giữ đủ cả hai.
+- **An toàn hơn khi mở tệp lạ:** tệp Word không tự gọi ra mạng (có ảnh lấy từ trang web thì app hỏi trước khi tải), không chèn được mã vào app; liên kết và phông chữ trong tệp được kiểm tra. Mở lại tệp ở một máy khác trong mạng mà app chưa từng dùng thì app hỏi một lần. Giải nén không ghi đè tệp đang có và giữ dấu "tải từ Internet" của Windows.
+- **Chọn bản ổn định hay bản thử nghiệm:** Tệp > Tùy chọn > **Kênh cập nhật** có nút gạt. Mặc định là bản ổn định. Bật bản thử nghiệm thì nhận tính năng mới sớm hơn; tắt đi thì có nút quay về bản ổn định.
+- **Trang quản trị > Phát hành:** gửi bản mới vào kênh thử nghiệm trước, xem số máy đang dùng, thử ổn thì bấm **Chuyển sang ổn định** để mọi người nhận. Có thể ngừng phát một bản lỗi hoặc đưa bản ổn định về thử nghiệm.
+- **Trang quản trị > Trợ lý AI:** thêm **Giới hạn mỗi ngày của cả máy chủ** (mặc định 50 triệu token) và ô **Máy mới phải được duyệt trước**. Các máy đang dùng không bị ảnh hưởng.
+- **Cuộn hàng thẻ khi mở nhiều tệp:** các thẻ dài hơn cửa sổ thì hiện mũi tên **‹ ›** ở hai đầu, lăn chuột trên hàng thẻ cũng cuộn được. Mở tệp mới hoặc chuyển thẻ thì hàng thẻ tự cuộn tới thẻ đang mở; nút Trang chủ luôn đứng yên bên trái.
+- **Dán đặc biệt trong Bảng tính giống Microsoft Excel:** chuột phải có hàng nút **Tùy chọn dán** (Dán, Giá trị, Công thức, Chuyển hàng thành cột, Định dạng, Dán liên kết), trỏ vào **Dán đặc biệt** để xem đủ các kiểu. Nút **Dán** trên thẻ Trang chủ có thêm mũi tên mở bảng này. `Ctrl+Alt+V` mở hộp thoại có Cộng, Trừ, Nhân, Chia và Bỏ qua ô trống; `Ctrl+Shift+V` dán giá trị ngay. Ô chép từ Microsoft Excel hoặc trang web: chọn kiểu dán rồi bấm `Ctrl+V`.
+- **Ẩn và Bỏ ẩn hàng, cột bằng chuột phải:** chọn hàng hoặc cột rồi chuột phải > **Ẩn**; chuột phải ở hàng, cột bên cạnh > **Bỏ ẩn** để hiện lại. Phím tắt như Excel: `Ctrl+9`, `Ctrl+Shift+9` cho hàng, `Ctrl+0`, `Ctrl+Shift+0` cho cột. Bấm chuột phải ở tiêu đề hàng thì menu chỉ còn lệnh của hàng, ở tiêu đề cột thì chỉ còn lệnh của cột.
+- **Văn bản:** sửa lỗi thỉnh thoảng một tệp mở mãi không xong, phải đóng thẻ rồi mở lại.
+- **Văn bản:** bấm **Ctrl+P** rồi **Esc** là đóng được trang In ngay, không phải bấm chuột vào trang In trước.
 
 ## Có gì mới trong 1.4.43
 - **In nét (mới):** Văn bản, Bảng tính và PDF gửi thẳng tệp PDF tới máy in bằng PDFium, cùng lõi in mà Chrome/Edge dùng khi in bằng hộp thoại của hệ thống. Chữ và đường kẻ in ra sắc nét, đúng 100% khổ trang, trang ngang trong văn bản dọc vẫn tự xoay như trước. Cách cũ (chụp mỗi trang thành ảnh 600 dpi) vẫn còn để dùng khi cần.
@@ -133,7 +185,7 @@ Bộ cài Windows kèm lõi ONLYOFFICE Docs 10.0. Tệp Văn bản (`.docx`, `.d
 Dùng Node.js 24. Từ thư mục app chạy `npm ci` rồi `npm run dev`. Mở địa chỉ Vite in ra. Chạy `npm run build` để tạo dist, sau đó dùng `npm run preview` để kiểm tra. Máy chủ cần phục vụ cả thư mục dist tại đường dẫn gốc, bao gồm slides/index.html và assets.
 
 ## Tạo và sửa bài
-Chọn VI, Mới → Bản trình bày trống. Để sửa bài có sẵn, chỉ cần mở tệp PPTX: bài mở thẳng vào trình soạn. Riêng bài có bảng, biểu đồ, SmartArt hoặc đối tượng nhúng mở ở dạng xem trước để hiện đủ nội dung; muốn sửa thì bấm Cho phép Soạn thảo (các đối tượng đó sẽ không có trong bản sửa). Trình soạn thảo dùng tiếng Việt. Nhấp đúp để thay chữ, kéo để di chuyển, kéo góc phải dưới để đổi kích thước. Chọn Trang đầu để định dạng đối tượng, hoặc dùng nhóm Xoay & lật để xoay trái/phải 90°, lật ngang/dọc, nhập góc xoay bất kỳ hay bấm Bỏ xoay & lật khi chữ bị ngược. Kéo hình thu nhỏ để sắp xếp trang. Dùng Ctrl+M để thêm trang, Ctrl+S để tải PPTX, Ctrl+Z hoặc Ctrl+Y để hoàn tác hoặc làm lại. Nhấn F5 trong vùng soạn thảo để trình chiếu từ đầu hoặc chọn Trình chiếu để bắt đầu từ trang hiện tại. Phím mũi tên chuyển trang và Esc thoát.
+Chọn VI, Mới → Bản trình bày trống. Để sửa bài có sẵn, chỉ cần mở tệp PPTX: bài mở thẳng vào trình soạn. Riêng bài có bảng, biểu đồ, SmartArt hoặc đối tượng nhúng mở ở dạng xem trước để hiện đủ nội dung; muốn sửa thì bấm Cho phép Soạn thảo (các đối tượng đó sẽ không có trong bản sửa). Trình soạn thảo dùng tiếng Việt. Nhấp đúp để thay chữ, kéo để di chuyển, kéo các điểm tròn quanh khung để đổi kích thước. Chọn Trang đầu để định dạng đối tượng, hoặc dùng nhóm Xoay & lật để xoay trái/phải 90°, lật ngang/dọc, nhập góc xoay bất kỳ hay bấm Bỏ xoay & lật khi chữ bị ngược. Kéo hình thu nhỏ để sắp xếp trang. Dùng Ctrl+M để thêm trang, Ctrl+S để tải PPTX, Ctrl+Z hoặc Ctrl+Y để hoàn tác hoặc làm lại. Nhấn F5 trong vùng soạn thảo để trình chiếu từ đầu hoặc chọn Trình chiếu để bắt đầu từ trang hiện tại. Phím mũi tên chuyển trang và Esc thoát.
 
 ## Giới hạn
 Lưu bản sao và giữ tệp gốc. Trình nhập quy đổi về 16:9, hỗ trợ chữ với một kiểu chính mỗi hộp, ảnh PNG/JPEG, hình chữ nhật, elip, màu RGB và ghi chú cơ bản. Trang cái, nhóm, bảng, biểu đồ, SmartArt, video, hiệu ứng, phông và màu chủ đề có thể bị thiếu hoặc thay đổi sau khi lưu. Các định dạng PPT/ODP vẫn theo luồng xem cũ. Tệp gần đây được lưu trong trình duyệt theo cơ chế hiện có. Tải PPTX để giữ bản chính.
@@ -165,7 +217,7 @@ Bấm Lọc ở thẻ Dữ liệu rồi bấm nút ▾ trên hàng tiêu đề �
 - Bảng tính, Công thức: thư viện hàm theo nhóm, Quản lý Tên, Xác định Tên, Dùng trong Công thức, Tính Ngay.
 - Bảng tính, Dữ liệu: nhập Từ Văn bản/CSV, Loại bỏ Trùng lặp, Xác thực Dữ liệu. Chèn: Liên kết, Ký hiệu. Trang chủ: Chỉ số trên/dưới. Xem lại: xóa và duyệt bình luận. Xem: ẩn hiện Thanh Công thức, Đầu đề.
 - Trình chiếu, Trang đầu: Gạch ngang chữ, Đánh số, Căn đều hai bên, Kiểu chữ (tăng giảm cỡ, chữ hoa/thường, xóa định dạng), Đoạn văn (căn dọc, giãn dòng), Ký hiệu, Chép định dạng, Liên kết, Căn & thứ tự.
-- Trình chiếu, Chèn: thư viện 22 Hình dạng, Đường kẻ, Mũi tên, Liên kết, Ký hiệu, Chân trang (số trang, ngày tháng, dòng chân trang).
+- Trình chiếu, Chèn: thư viện Hình dạng, Đường kẻ, Mũi tên, Liên kết, Ký hiệu, Chân trang (số trang, ngày tháng, dòng chân trang).
 - Trình chiếu, Thiết kế: 6 Chủ đề màu và phông, Nền chuyển màu, Ảnh nền, Nền cho tất cả. Hoạt ảnh: Thời lượng, Trễ, Sớm hơn/Muộn hơn. Tab Xem mới: thu phóng, Ghi chú, Đường lưới.
 - Trợ lý AI: thêm công cụ page_setup, remove_duplicates, define_name (Bảng tính) và set_deck_theme, set_slide_footer, arrange_slide_item (Trình chiếu); mở rộng update_slide_item, add_slide_shape, set_slide_background.
 - Word hiện tại chưa thêm menu mới vì sẽ chuyển sang lõi ONLYOFFICE.

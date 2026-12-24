@@ -7,8 +7,8 @@
 ## A. Thao tác trên giao diện
 
 ### 1. Các thẻ (Tab) trên thanh Ribbon
-- **Tệp (File):** Thông tin bảng tính, Mở tệp, Lưu (`Ctrl+S`), Lưu thành (`.xlsx`, `.csv`, `.pdf`), In (`Ctrl+P` — hỗ trợ thiết lập vùng in & khổ trang cho bảng tính; mặc định In nét: PDF của bảng tính đi thẳng tới máy in nên chữ sắc nét; đổi lề, khổ giấy hoặc số trang mỗi tờ thì app tự dùng In tương thích (ảnh 600 dpi), có nút gạt In nét / In tương thích dưới ô Máy in), Đóng tệp, Tùy chọn.
-- **Trang chủ (Home):** Hoàn tác/Làm lại, Phông/Cỡ chữ, Đậm/Nghiêng/Gạch chân, Màu chữ & Màu nền ô, Kẻ khung viền ô, Căn lề ngang/dọc, Xuống dòng trong ô (`Wrap Text`), Gộp ô (`Merge`), Định dạng số (`#,##0`, `0.00%`, tiền tệ, ngày `dd/mm/yyyy`), Dọn ô.
+- **Tệp (File):** Thông tin bảng tính, Mở tệp, Lưu (`Ctrl+S`), Lưu thành (`.xlsx`, `.csv`, `.pdf`), In (`Ctrl+P` — hỗ trợ thiết lập vùng in & khổ trang cho bảng tính; mặc định dùng In mặc định: PDF của bảng tính đi thẳng tới máy in nên chữ sắc nét; đổi lề, khổ giấy hoặc số trang mỗi tờ thì app tự dùng In tương thích (ảnh 600 dpi), đổi hẳn sang In tương thích ở Tệp > Tùy chọn > Chế độ in), Đóng tệp, Tùy chọn.
+- **Trang chủ (Home):** Nút **Dán** (bấm phần biểu tượng để dán ngay, bấm mũi tên ▾ bên cạnh để chọn kiểu dán, xem mục 5), Hoàn tác/Làm lại, Phông/Cỡ chữ, Đậm/Nghiêng/Gạch chân, Màu chữ & Màu nền ô, Kẻ khung viền ô, Căn lề ngang/dọc, Xuống dòng trong ô (`Wrap Text`), Gộp ô (`Merge`), Định dạng số (`#,##0`, `0.00%`, tiền tệ, ngày `dd/mm/yyyy`), Dọn ô.
 - **Chèn (Insert):** Thêm hàng, thêm cột, chèn trang tính (Sheet) mới, Đầu trang & Chân trang khi in.
 - **Bố cục trang (Page Layout):** Hướng trang In (Dọc / Ngang), khổ giấy, thu gọn trang in vừa chiều rộng/chiều cao.
 - **Công thức (Formulas):** Thanh công thức (`fx`), chèn nhanh `SUM`, `AVERAGE`, `COUNT`, `MAX`, `MIN`, `IF`, `VLOOKUP`, `XLOOKUP`, `ROUND`, `TEXT`...
@@ -48,12 +48,33 @@ Khi mở `.xlsx`/`.xlsm`, ứng dụng hiển thị gần đúng như Excel/WPS:
 Khi **Lưu `.xlsx`**, mọi định dạng trên (kể cả bộ lọc, chiều cao hàng mặc định và chữ nhiều kiểu trong ô) được ghi lại để mở lại trong Excel/WPS vẫn đúng như cũ.
 Chưa hỗ trợ: biểu đồ, bảng Pivot, Table có kiểu, nhóm hàng/cột (outline), bộ biểu tượng (Icon Set) của định dạng có điều kiện.
 
-### 5. Phím tắt thường dùng
+### 5. Dán đặc biệt, Ẩn / Bỏ ẩn hàng cột (giống Microsoft Excel)
+**Dán đặc biệt:** sao chép vùng ô (`Ctrl + C`), chọn ô đích, rồi dùng một trong các cách:
+- **Chuột phải:** hàng nút **Tùy chọn dán** gồm Dán, Giá trị, Công thức, Chuyển hàng thành cột, Định dạng, Dán liên kết. Trỏ vào **Dán đặc biệt ›** để mở bảng nút đầy đủ, trỏ vào nút nào thì tên kiểu dán hiện ở dòng dưới.
+- **Trang chủ > Dán ▾:** cùng bảng nút đó.
+- **`Ctrl + Alt + V`:** hộp thoại Dán đặc biệt. **`Ctrl + Shift + V`:** dán giá trị ngay.
+- **Ô chép từ ứng dụng khác (Microsoft Excel, trang web):** `Ctrl + Shift + V` vẫn dán giá trị ngay. Với các nút và hộp thoại, trên bản cài Windows chọn kiểu dán xong sẽ hiện dòng nhắc, bấm thêm `Ctrl + V` để dán theo kiểu đó (`Esc` hoặc bấm chuột chỗ khác để bỏ). Ô chép ngay trong ứng dụng thì dán luôn, trừ khi vừa chuyển sang cửa sổ khác rồi quay lại.
+
+Các kiểu dán:
+- **Dán (Tất cả)**, **Công thức**, **Công thức và định dạng số**, **Không viền** (giữ viền sẵn có ở nơi dán), **Giữ độ rộng cột gốc**, **Chuyển hàng thành cột** (hàng đổi thành cột và ngược lại, công thức đổi tham chiếu theo).
+- **Giá trị** (công thức thành số, mã có số 0 đứng đầu như `0123` giữ nguyên), **Giá trị và định dạng số**, **Giá trị và định dạng gốc**.
+- **Định dạng**, **Dán liên kết** (ghi `=A1` trỏ về ô gốc, chỉ trong cùng một tệp), **Độ rộng cột**, **Xác thực Dữ liệu**.
+- Trong hộp thoại còn có **Phép tính** (Cộng, Trừ, Nhân, Chia số đang có ở ô đích với số vừa chép; ô chữ giữ nguyên), **Bỏ qua ô trống** và **Chuyển hàng thành cột**. Mẹo: chép ô có số `1`, chọn vùng số đang bị lưu dạng chữ, Dán đặc biệt > Giá trị + Nhân để đổi thành số.
+- Vùng đã **Cắt** (`Ctrl + X`) chỉ dán thường được, không dùng được Dán đặc biệt. Mỗi lần dán hoàn tác bằng một lần `Ctrl + Z`.
+
+**Ẩn / Bỏ ẩn:**
+- Chọn hàng (bấm số hàng, kéo để chọn nhiều hàng) hoặc cột (bấm chữ cột), chuột phải > **Ẩn**. Đang chọn ô thì dùng chuột phải > **Ẩn / Bỏ ẩn ›** > Ẩn Hàng, Ẩn Cột, Bỏ ẩn Hàng, Bỏ ẩn Cột.
+- Hiện lại: chọn cả hàng (cột) ở hai bên chỗ đang ẩn, hoặc chỉ hàng (cột) nằm sát chỗ ẩn, rồi chuột phải > **Bỏ ẩn**. Mục này mờ đi khi quanh vùng chọn không có gì đang ẩn. Muốn hiện lại tất cả: bấm ô góc trên bên trái của lưới (chọn cả trang tính) rồi Bỏ ẩn.
+- Phím tắt: `Ctrl + 9` ẩn hàng, `Ctrl + Shift + 9` bỏ ẩn hàng, `Ctrl + 0` ẩn cột, `Ctrl + Shift + 0` bỏ ẩn cột. Lệnh này cũng có ở Trang chủ > Định dạng.
+- Hàng, cột đang ẩn được giữ khi lưu `.xlsx`. Hàng ẩn do bộ lọc thì hiện lại bằng **Xóa lọc**.
+
+### 6. Phím tắt thường dùng
 - `Ctrl + S`: Lưu bảng tính (ghi đè tệp `.xlsx`/`.csv` gốc; tệp `.xls`, `.xlsb`, `.ods` hỏi nơi lưu bản `.xlsx` lần đầu; có tự động lưu mỗi 2 phút vào thư mục tạm và hộp hỏi lưu khi đóng, xem Hướng dẫn chung)
 - `Ctrl + Z` / `Ctrl + Y`: Hoàn tác / Làm lại
 - `F2`: Sửa nhanh nội dung/công thức trong ô đang chọn
 - `Enter` / `Tab`: Xác nhận nhập ô và xuống dòng / sang cột phải
-- `Ctrl + C` / `Ctrl + X` / `Ctrl + V`: Sao chép / Cắt / Dán
+- `Ctrl + C` / `Ctrl + X` / `Ctrl + V`: Sao chép / Cắt / Dán · `Ctrl + Shift + V`: Dán giá trị · `Ctrl + Alt + V`: hộp thoại Dán đặc biệt
+- `Ctrl + 9` / `Ctrl + Shift + 9`: Ẩn / Bỏ ẩn hàng · `Ctrl + 0` / `Ctrl + Shift + 0`: Ẩn / Bỏ ẩn cột
 - `Ctrl + P` hoặc `Ctrl + F2`: Mở trang In (chọn máy in, khổ giấy, vùng in) / Xuất PDF. Dưới khung xem trước có **`‹ Trang X / Y ›`** cho biết đang xem trang in nào trên tổng số trang; bấm mũi tên hoặc gõ số trang rồi `Enter` để chuyển.
 - Thanh trạng thái phía dưới hiện **`Trang tính X / Y`**: trang tính đang mở trên tổng số trang tính, đổi theo khi chuyển, thêm, xóa trang tính.
 - `F12` hoặc `Ctrl + Shift + S`: Mở trang Lưu Như · `Alt + F`: Mở thẻ Tệp
@@ -72,6 +93,7 @@ Mỗi tin nhắn gửi cho AI đều kèm sẵn lưới dữ liệu sheet hiện
 - `format_range`: Định dạng một vùng ô có sẵn: `bold`, `italic`, `underline`, `strikethrough`, `font_color`, `background` (tô nền ô, `none` để bỏ), `font_size`, `font_family`, `align`, `vertical_align` (`top`/`middle`/`bottom`), `wrap`, `number_format` như `#,##0`, `0.00%`, `dd/mm/yyyy`, `border` (`type` = `all`/`outside`/`inside`/`horizontal`/`vertical`/`top`/`bottom`/`left`/`right`/`none`, `style` = `thin`/`medium`/`thick`/`dashed`/`dotted`/`double`, `color`), `clear_format: true` để xóa hết định dạng trước.
 - `format_matching_cells`: Tìm các ô có chữ chứa (hoặc bằng) `find` rồi định dạng đúng các ô đó, không ghi lại giá trị. Ví dụ tô vàng mọi ô có chữ "Hà Nội". `range` (mặc định cả vùng có dữ liệu), `match` = `contains`/`equals`/`starts_with`/`ends_with`, `match_case`, `whole_row: true` để định dạng cả hàng của bảng; các thuộc tính định dạng giống `format_range`.
 - `edit_rows_columns`: Thêm, xóa, ẩn, hiện, đổi kích thước hàng hoặc cột. `action` = `insert`/`delete`/`hide`/`show`/`resize`; `rows` (vd `5` hoặc `5:8`) hoặc `columns` (vd `C` hoặc `C:E`); `count` khi chèn; `size_px` hoặc `auto_fit: true` khi đổi kích thước. Chèn hàng thì hàng mới nằm phía trên, chèn cột thì cột mới nằm bên trái.
+- `copy_range`: Chép một vùng sang chỗ khác như Sao chép + Dán đặc biệt, không đụng tới bảng tạm của người dùng. `from` (vd `A1:D20`), `to` (ô góc trên trái hoặc vùng đích), `sheet`, `to_sheet`; `paste` = `all` (mặc định)/`values`/`formulas`/`formats`/`values_and_number_formats`/`formulas_and_number_formats`/`values_and_formats`/`all_except_borders`/`all_with_widths`/`column_widths`/`validation`/`link`; `operation` = `add`/`subtract`/`multiply`/`divide` (tính với số đang có ở vùng đích); `skip_blanks`; `transpose: true` để đổi hàng thành cột. Ví dụ: đổi công thức thành số thì `from` và `to` cùng một vùng, `paste: "values"`; tăng giá 10% thì ghi `1.1` vào một ô trống, chép ô đó vào cột giá với `paste: "values"`, `operation: "multiply"`, rồi xóa ô tạm.
 - `merge_cells`: Gộp một vùng thành một ô (`range`), `unmerge: true` để bỏ gộp.
 - `get_images` / `insert_attachment_image` / `edit_image`: Liệt kê hình trên trang tính; chèn ảnh người dùng đính kèm vào một ô (`cell`, `width_px`); chuyển hình sang ô khác (`cell`), đổi kích thước (`width_px`/`height_px`) hoặc xóa (`delete: true`) theo số thứ tự `image`.
 - `clear_range`: Xóa giá trị trong vùng ô (vẫn giữ nguyên định dạng nền/viền/phông).

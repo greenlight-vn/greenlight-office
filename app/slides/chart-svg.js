@@ -1,11 +1,12 @@
 // Vẽ biểu đồ đơn giản (cột, thanh ngang, đường, tròn) thành chuỗi SVG.
 // Dùng chung cho Trình chiếu (đối tượng biểu đồ) và Bảng tính (chèn biểu đồ dạng ảnh).
+import { say } from './lang.js';
 
 export const CHART_TYPES = [
-  { id: 'column', label: 'Cột' },
-  { id: 'bar', label: 'Thanh ngang' },
-  { id: 'line', label: 'Đường' },
-  { id: 'pie', label: 'Tròn' },
+  { id: 'column', label: say('Cột') },
+  { id: 'bar', label: say('Thanh ngang') },
+  { id: 'line', label: say('Đường') },
+  { id: 'pie', label: say('Tròn') },
 ];
 export const CHART_COLORS = ['#1b8976', '#2563eb', '#ea580c', '#7c3aed', '#eab308', '#dc2626', '#0891b2', '#65a30d'];
 
@@ -13,8 +14,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : 0);
 const fmt = (v) => {
   const a = Math.abs(v);
-  if (a >= 1e9) return +(v / 1e9).toFixed(1) + ' tỷ';
-  if (a >= 1e6) return +(v / 1e6).toFixed(1) + ' tr';
+  if (a >= 1e9) return +(v / 1e9).toFixed(1) + say(' tỷ');
+  if (a >= 1e6) return +(v / 1e6).toFixed(1) + say(' tr');
   if (a >= 1e4) return +(v / 1e3).toFixed(1) + 'k';
   return String(+v.toFixed(2));
 };
@@ -39,7 +40,7 @@ export function chartSvg(chart, opt = {}) {
   const colors = opt.colors?.length ? opt.colors : CHART_COLORS;
   const ink = opt.text || '#1f2937', font = opt.font || 'Arial';
   const type = CHART_TYPES.some((x) => x.id === chart.type) ? chart.type : 'column';
-  const series = (chart.series || []).map((s, i) => ({ name: s.name || `Chuỗi ${i + 1}`, values: (s.values || []).map(num) }));
+  const series = (chart.series || []).map((s, i) => ({ name: s.name || say('Chuỗi {n}', { n: i + 1 }), values: (s.values || []).map(num) }));
   const n = Math.max(0, ...series.map((s) => s.values.length), (chart.categories || []).length);
   const cats = Array.from({ length: n }, (_, i) => String(chart.categories?.[i] ?? i + 1));
   const fs = Math.max(9, Math.min(16, Math.round(Math.min(W, H) / 28)));
@@ -54,7 +55,7 @@ export function chartSvg(chart, opt = {}) {
     top += ts + 12;
   }
   if (!series.length || !n) {
-    T(W / 2, H / 2, 'Chưa có dữ liệu');
+    T(W / 2, H / 2, say('Chưa có dữ liệu'));
     out.push('</svg>');
     return out.join('');
   }
@@ -170,7 +171,7 @@ export function parseChartText(text) {
   const cols = Math.max(2, ...rows.map((r) => r.length));
   return {
     categories: body.map((r) => r[0] ?? ''),
-    series: Array.from({ length: cols - 1 }, (_, k) => ({ name: head?.[k + 1] || `Chuỗi ${k + 1}`, values: body.map((r) => (isNum(r[k + 1] ?? '') ? toNum(r[k + 1]) : 0)) })),
+    series: Array.from({ length: cols - 1 }, (_, k) => ({ name: head?.[k + 1] || say('Chuỗi {n}', { n: k + 1 }), values: body.map((r) => (isNum(r[k + 1] ?? '') ? toNum(r[k + 1]) : 0)) })),
   };
 }
 export function chartToText(chart) {

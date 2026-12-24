@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import type { FUniver } from '@univerjs/presets';
 import { RG, RB, DD, MI } from './editors';
 import { t } from './i18n';
+import { PasteGrid, PasteRow, runPaste } from './sheetPasteUi';
+import { hiddenNear, setHidden, type Axis, type PasteOptions } from './sheetPaste';
 import { BorderMenu, DrawBar, type BorderKind, type BorderLine, type DrawMode, type LineStyle } from './borderMenu';
 import type { PageSetup } from './xlsxExtras';
 import { MARGIN_PRESETS, PAPER_SIZES, cmText, keepSheetScaling, marginsOf, paperOf, sameMargins, scaleOf, selectionRefs, withScale, type PageSetupTab } from './sheetPageSetup';
@@ -161,9 +163,10 @@ export interface SheetRibbonProps {
   page: PageSetup; setPage: (v: PageSetup) => void;
   openPageSetup: (tab?: PageSetupTab) => void;
   insertPicture: () => void;
+  openPasteSpecial: () => void;
 }
 
-export function SheetRibbon({ api, tab, flash, onPrintPreview, openHF, zoom = 1, setZoom, page, setPage, openPageSetup, insertPicture }: SheetRibbonProps) {
+export function SheetRibbon({ api, tab, flash, onPrintPreview, openHF, zoom = 1, setZoom, page, setPage, openPageSetup, insertPicture, openPasteSpecial }: SheetRibbonProps) {
   const [, refresh] = useReducer((x: number) => x + 1, 0);
   const landscape = !!page.landscape;
   const setLandscape = (v: boolean) => setPage({ ...page, landscape: v });
@@ -203,6 +206,7 @@ export function SheetRibbon({ api, tab, flash, onPrintPreview, openHF, zoom = 1,
   const curSize = st.fs || 11;
 
   const run = (id: string, params?: object) => { if (!u) return; u.executeCommand(id, params).catch((e) => console.warn(id, e)); };
+  const hideShow = (axis: Axis, hide: boolean) => { const m = u ? setHidden(u, axis, hide) : ''; if (m) flash?.(m); };
   const R = (fn: (r: NonNullable<typeof rg>) => void) => { if (rg) { try { fn(rg); } catch (e) { console.warn(e); } refresh(); } };
   const on = (b: boolean | undefined) => (b ? 'on' : '');
   const setFmt = (p: string) => R((r) => (r as unknown as { setNumberFormat(p: string): void }).setNumberFormat(p));
@@ -644,7 +648,12 @@ export function SheetRibbon({ api, tab, flash, onPrintPreview, openHF, zoom = 1,
   return (
     <div className="ribbon-body">
       <RG label={t('Clipboard')}>
-        <RB big title={t('Paste')} onClick={() => run('univer.command.paste')}><Big n="paste" /></RB>
+        <div className="pa-split">
+          <RB big title={t('Paste')} onClick={() => runPaste(u, { what: 'all' }, flash)}><Big n="paste" /></RB>
+          <DD title={t('Paste special')} icon={null} cls="pa-arrow" width={250}>
+            {(close) => <PasteGrid onPick={(o) => { close(); runPaste(u, o, flash); }} onMore={() => { close(); openPasteSpecial(); }} />}
+          </DD>
+        </div>
         <div className="rcol">
           <RB title={t('Cut')} label={t('Cut')} onClick={() => run('univer.command.cut')}><I n="cut" /></RB>
           <RB title={t('Copy')} label={t('Copy')} onClick={() => run('univer.command.copy')}><I n="copy" /></RB>
@@ -782,10 +791,10 @@ export function SheetRibbon({ api, tab, flash, onPrintPreview, openHF, zoom = 1,
             <MI onClick={() => { close(); run('sheet.command.set-row-is-auto-height'); }}>{t('AutoFit Row Height')}</MI>
             <MI onClick={() => { close(); run('sheet.command.set-col-auto-width'); }}>{t('AutoFit Column Width')}</MI>
             <div className="mh">{t('Visibility')}</div>
-            <MI onClick={() => { close(); run('sheet.command.set-rows-hidden'); }}>{t('Hide Rows')}</MI>
-            <MI onClick={() => { close(); run('sheet.command.set-col-hidden'); }}>{t('Hide Columns')}</MI>
-            <MI onClick={() => { close(); run('sheet.command.set-selected-rows-visible'); }}>{t('Unhide Rows')}</MI>
-            <MI onClick={() => { close(); run('sheet.command.set-selected-cols-visible'); }}>{t('Unhide Columns')}</MI>
+            <MI onClick={() => { close(); hideShow('rows', true); }}>{t('Hide Rows')}</MI>
+            <MI onClick={() => { close(); hideShow('cols', true); }}>{t('Hide Columns')}</MI>
+            <MI onClick={() => { close(); hideShow('rows', false); }}>{t('Unhide Rows')}</MI>
+            <MI onClick={() => { close(); hideShow('cols', false); }}>{t('Unhide Columns')}</MI>
             <div className="mh">{t('Organize Sheets')}</div>
             <MI onClick={() => { close(); const n = prompt(t('Rename Sheet'), ws?.getSheetName() ?? ''); if (n && ws) { ws.setName(n); refresh(); } }}>{t('Rename Sheet')}</MI>
           </>}
@@ -868,11 +877,38 @@ const GI: Record<string, ReactNode> = {
   dropdown: <><rect x="2" y="4.5" width="12" height="7" rx="3.5" fill="none" stroke={K} /><path d="M9.5 7l1.5 1.6L12.5 7" fill="none" stroke={K} /></>,
   filter: <path d="M2.5 3h11l-4.2 5v4.5l-2.6 1.3V8z" fill="none" stroke={K} strokeLinejoin="round" />,
   plus: <path d="M8 3v10M3 8h10" stroke={K} strokeWidth="1.2" />,
+  paste16: <><rect x="2.5" y="2.8" width="9" height="11" rx="1.2" fill="none" stroke={K} /><rect x="5" y="1.5" width="4" height="2.6" rx=".8" fill="#e8b04a" stroke="#8a5a00" strokeWidth=".7" /><rect x="7" y="7" width="7" height="7.5" rx=".8" fill="#fff" stroke={B} /></>,
+  hiderow: <><path d="M2 3h12M2 13h12" stroke={K} /><path d="M2 8h12" stroke={R} strokeWidth="1.4" strokeDasharray="2 1.6" /><path d="M6.5 4.6 8 6.1l1.5-1.5M6.5 11.4 8 9.9l1.5 1.5" fill="none" stroke={B} /></>,
+  showrow: <><path d="M2 2.5h12M2 13.5h12" stroke={K} /><rect x="2.5" y="6" width="11" height="4" fill="#cfe8d9" stroke={G} /></>,
+  hidecol: <><path d="M3 2v12M13 2v12" stroke={K} /><path d="M8 2v12" stroke={R} strokeWidth="1.4" strokeDasharray="2 1.6" /><path d="M4.6 6.5 6.1 8 4.6 9.5M11.4 6.5 9.9 8l1.5 1.5" fill="none" stroke={B} /></>,
+  showcol: <><path d="M2.5 2v12M13.5 2v12" stroke={K} /><rect x="6" y="2.5" width="4" height="11" fill="#cfe8d9" stroke={G} /></>,
   trash: <><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9" fill="none" stroke={K} /><path d="M7 7v4.5M9 7v4.5" stroke={K} /></>,
 };
 const GIco = ({ n }: { n: string }) => <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">{GI[n] ?? IC[n]}</svg>;
 
-export function SheetContextMenu({ api, host, flash }: { api: () => FUniver | null; host: React.RefObject<HTMLDivElement | null>; flash?: (m: string) => void }) {
+const Item = ({ ico, label, keys, disabled, title, onClick }: { ico?: string; label: string; keys?: string; disabled?: boolean; title?: string; onClick: () => void }) => (
+  <button className="mi" disabled={disabled} title={title} onClick={onClick}><span className="mi-ico">{ico && <GIco n={ico} />}</span><span>{label}</span>{keys && <span className="cm-keys">{keys}</span>}</button>
+);
+/** Mục có menu con. Menu con tự lật sang trái, dịch lên khi sát mép cửa sổ. */
+function Sub({ ico, label, children, onClick }: { ico?: string; label: string; children: ReactNode; onClick?: () => void }) {
+  const pop = useRef<HTMLDivElement>(null);
+  const place = () => {
+    const el = pop.current;
+    if (!el) return;
+    el.style.left = ''; el.style.right = ''; el.style.top = '';
+    const r = el.getBoundingClientRect();
+    if (r.right > window.innerWidth - 6) { el.style.left = 'auto'; el.style.right = '100%'; }
+    if (r.bottom > window.innerHeight - 6) el.style.top = `${Math.max(6 - r.top, window.innerHeight - 6 - r.bottom) - 4}px`;
+  };
+  return (
+    <div className="cm-sub" onMouseEnter={place}>
+      <button className="mi" onClick={onClick}><span className="mi-ico">{ico && <GIco n={ico} />}</span><span>{label}</span><span className="cm-arrow">›</span></button>
+      <div className="cm-subm" ref={pop}>{children}</div>
+    </div>
+  );
+}
+
+export function SheetContextMenu({ api, host, flash, openPasteSpecial }: { api: () => FUniver | null; host: React.RefObject<HTMLDivElement | null>; flash?: (m: string) => void; openPasteSpecial: () => void }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [fix, setFix] = useState({ dx: 0, dy: 0 });
@@ -921,37 +957,48 @@ export function SheetContextMenu({ api, host, flash }: { api: () => FUniver | nu
     u.executeCommand(id, params).then((ok) => { if (ok === false && /paste/.test(id)) flash?.(t('Use Ctrl+V to paste on this connection.')); })
       .catch((e) => { console.warn(id, e); if (/paste/.test(id)) flash?.(t('Use Ctrl+V to paste on this connection.')); });
   };
-  const Item = ({ ico, label, keys, onClick }: { ico?: string; label: string; keys?: string; onClick: () => void }) => (
-    <button className="mi" onClick={onClick}><span className="mi-ico">{ico && <GIco n={ico} />}</span><span>{label}</span>{keys && <span className="cm-keys">{keys}</span>}</button>
-  );
-  const Sub = ({ ico, label, children }: { ico?: string; label: string; children: ReactNode }) => (
-    <div className="cm-sub"><button className="mi"><span className="mi-ico">{ico && <GIco n={ico} />}</span><span>{label}</span><span className="cm-arrow">›</span></button><div className="cm-subm">{children}</div></div>
-  );
+  const paste = (o: PasteOptions) => { setAt(null); runPaste(u, o, flash); };
+  const more = () => { setAt(null); openPasteSpecial(); };
+  // Bấm vào tiêu đề hàng / cột (hay chọn cả hàng, cả cột): menu chỉ còn lệnh hợp với hàng hoặc cột đó, như Excel
+  const kind = rg.getRange().rangeType;
+  const wholeRows = kind === 1, wholeCols = kind === 2;
+  const nCols = c1 - c0 + 1;
+  const hidden = { rows: hiddenNear(u, 'rows').length > 0, cols: hiddenNear(u, 'cols').length > 0 };
+  const show = (axis: Axis, hide: boolean) => { setAt(null); const m = setHidden(u, axis, hide); if (m) flash?.(m); };
+  const hideItems = (axis: Axis, long?: boolean) => {
+    const row = axis === 'rows';
+    return <>
+      <Item ico={row ? 'hiderow' : 'hidecol'} label={!long ? t('Hide') : row ? t('Hide Rows') : t('Hide Columns')} keys={row ? 'Ctrl+9' : 'Ctrl+0'} onClick={() => show(axis, true)} />
+      <Item ico={row ? 'showrow' : 'showcol'} label={!long ? t('Unhide') : row ? t('Unhide Rows') : t('Unhide Columns')} keys={row ? 'Ctrl+Shift+9' : 'Ctrl+Shift+0'} disabled={!hidden[axis]}
+        title={hidden[axis] ? undefined : row ? t('Select the rows above and below the hidden ones first.') : t('Select the columns on both sides of the hidden ones first.')} onClick={() => show(axis, false)} />
+    </>;
+  };
   return (
     <div ref={box} className="tcm" style={{ left: at.x + fix.dx, top: at.y + fix.dy }} onMouseDown={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
       <div className="tcm-menu gcm">
         <Item ico="cut" label={t('Cut')} keys="Ctrl+X" onClick={() => run('univer.command.cut')} />
         <Item ico="copy" label={t('Copy')} keys="Ctrl+C" onClick={() => run('univer.command.copy')} />
-        <Item ico="paste" label={t('Paste')} keys="Ctrl+V" onClick={() => run('univer.command.paste')} />
-        <Sub ico="paste" label={t('Paste special')}>
-          <Item label={t('Values only')} keys="Ctrl+Shift+V" onClick={() => run('sheet.command.paste-value')} />
-          <Item label={t('Format only')} onClick={() => run('sheet.command.paste-format')} />
-          <Item label={t('Column width only')} onClick={() => run('sheet.command.paste-col-width')} />
-          <Item label={t('All except borders')} onClick={() => run('sheet.command.paste-besides-border')} />
-        </Sub>
+        <div className="mh pa-head"><span className="mi-ico"><GIco n="paste16" /></span>{t('Paste Options')}:</div>
+        <PasteRow onPick={paste} />
+        <Sub label={t('Paste special')} onClick={more}><PasteGrid onPick={paste} onMore={more} /></Sub>
         <div className="msep" />
-        <Item ico="plus" label={t('Insert {n} row(s) above', { n: nRows })} onClick={() => run('sheet.command.insert-row-before', { value: nRows })} />
-        <Sub ico="plus" label={t('Insert cells')}>
+        {!wholeCols && <Item ico="plus" label={t('Insert {n} row(s) above', { n: nRows })} onClick={() => run('sheet.command.insert-row-before', { value: nRows })} />}
+        {wholeCols && <Item ico="plus" label={t('Insert {n} column(s) to the left', { n: nCols })} onClick={() => run('sheet.command.insert-col-before', { value: nCols })} />}
+        {!wholeRows && !wholeCols && <Sub ico="plus" label={t('Insert cells')}>
           <Item label={t('Insert cells and shift right')} onClick={() => run('sheet.command.insert-range-move-right-confirm')} />
           <Item label={t('Insert cells and shift down')} onClick={() => run('sheet.command.insert-range-move-down-confirm')} />
-        </Sub>
+        </Sub>}
         <div className="msep" />
-        <Item ico="trash" label={t('Delete row {r}', { r: rowsLbl })} onClick={() => run('sheet.command.remove-row-confirm')} />
-        <Item ico="trash" label={t('Delete column {c}', { c: colsLbl })} onClick={() => run('sheet.command.remove-col-confirm')} />
-        <Sub ico="trash" label={t('Delete cells')}>
+        {!wholeCols && <Item ico="trash" label={t('Delete row {r}', { r: rowsLbl })} onClick={() => run('sheet.command.remove-row-confirm')} />}
+        {!wholeRows && <Item ico="trash" label={t('Delete column {c}', { c: colsLbl })} onClick={() => run('sheet.command.remove-col-confirm')} />}
+        {!wholeRows && !wholeCols && <Sub ico="trash" label={t('Delete cells')}>
           <Item label={t('Delete cells and shift left')} onClick={() => run('sheet.command.delete-range-move-left-confirm')} />
           <Item label={t('Delete cells and shift up')} onClick={() => run('sheet.command.delete-range-move-up-confirm')} />
-        </Sub>
+        </Sub>}
+        <div className="msep" />
+        {wholeRows ? hideItems('rows') : wholeCols ? hideItems('cols') : (
+          <Sub ico="hiderow" label={t('Hide / Unhide')}>{hideItems('rows', true)}<div className="msep" />{hideItems('cols', true)}</Sub>
+        )}
         <div className="msep" />
         <Item ico="filter" label={hasFilter ? t('Remove filter') : t('Create a filter')} onClick={() => run('sheet.command.smart-toggle-filter')} />
         <div className="msep" />

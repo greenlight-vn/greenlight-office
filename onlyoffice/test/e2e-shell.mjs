@@ -51,14 +51,16 @@ const step = async (name, fn) => {
   try { const r = await fn(); log(`PASS ${name} (${Date.now() - t0} ms)`, r === undefined ? '' : JSON.stringify(r)); return true; }
   catch (e) { failed++; log(`FAIL ${name}: ${String(e.message).split('\n')[0]}`); await shot('fail-' + name.replace(/\W+/g, '_')); return false; }
 };
-const ooFrames = () => page.frames().filter((f) => /documenteditor\/main\/index/.test(f.url()));
-const ooFrame = () => ooFrames()[0];
+// Khung của các tài liệu đang mở, theo thứ tự thẻ (không kể khung dựng sẵn đang ẩn trong .oo-spare)
+const ooFrames = async () => (await Promise.all((await page.$$('.oo-host iframe')).map((h) => h.contentFrame()))).filter(Boolean);
 // nth: khung trình soạn thứ mấy (mỗi tài liệu đang mở một khung)
 const waitDoc = async (timeout = 90000, nth = 0, poll = 300) => {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
-    const f = ooFrames()[nth];
-    if (f && await f.evaluate(() => !!(window.Asc && window.Asc.editor && document.querySelector('#editor_sdk canvas') && !document.querySelector('.loadmask, #loading-mask'))).catch(() => false)) return f;
+    const f = (await ooFrames())[nth];
+    // data-ready: ONLYOFFICE đã báo dựng xong tài liệu (khung dựng sẵn có thể đã có canvas trước khi nhận tài liệu)
+    const ready = await page.locator('.oo-wrap').nth(nth).getAttribute('data-ready', { timeout: 500 }).catch(() => null);
+    if (f && ready === '1' && await f.evaluate(() => !!(window.Asc && window.Asc.editor && document.querySelector('#editor_sdk canvas') && !document.querySelector('.loadmask, #loading-mask'))).catch(() => false)) return f;
     await sleep(poll);
   }
   throw new Error('trình soạn ONLYOFFICE chưa sẵn sàng');
@@ -125,6 +127,30 @@ await step('mở tệp thứ hai: đo thời gian và xem WebView có dùng lạ
   }
   if (!/lam-viec/.test(await page.locator('.doc-tab.on .tab-name').innerText())) throw new Error('đóng tệp thứ hai xong không về tệp đầu');
   return res;
+});
+await step('về Trang chủ rồi mở tệp: dùng khung dựng sẵn, không nạp lại khung khi chuyển vào tài liệu', async () => {
+  if (!await page.evaluate(() => typeof Element.prototype.moveBefore === 'function')) return 'bỏ qua: WebView2 chưa có moveBefore';
+  await page.locator('.doc-tab.home').click();
+  const spare = await page.waitForSelector('.oo-spare iframe', { state: 'attached', timeout: 20000 });
+  const sf = await spare.contentFrame();
+  await sf.waitForFunction(() => !!(window.DE && window.DE.getController && window.Asc && window.Asc.editor), null, { timeout: 60000 });
+  await sf.evaluate(() => { window.__glKeep = 1; });
+  await sleep(1500);
+  await shot('1b-khung-cho');
+  const copy = path.join(out, 'khung-san-' + path.basename(srcDoc));
+  fs.copyFileSync(srcDoc, copy);
+  const t0 = Date.now();
+  await page.setInputFiles('input[type=file]', copy);
+  const f = await waitDoc(90000, 1, 50);
+  const ms = Date.now() - t0;
+  const kept = await f.evaluate(() => window.__glKeep === 1);
+  await shot('1c-khung-san-da-mo');
+  await page.locator('.doc-tab.on button.x').click();
+  await page.waitForFunction(() => document.querySelectorAll('.oo-host iframe').length === 1, null, { timeout: 15000 });
+  await page.locator('.doc-tab', { hasText: 'lam-viec' }).click();
+  await sleep(500);
+  if (!kept) throw new Error('khung bị nạp lại hoặc không phải khung dựng sẵn');
+  return { 'thời gian (ms)': ms };
 });
 await step('ẩn nút Giới thiệu (chữ i), danh sách ngôn ngữ chỉ còn tiếng Việt và tiếng Anh', async () => {
   const f = await waitDoc();
@@ -229,7 +255,9 @@ await step('In ra máy in với ảnh trang ~600 dpi (chữ không mờ)', async
 });
 await page.keyboard.press('Escape').catch(() => {});
 await sleep(300);
-const autoDir = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'GreenLightOffice', 'AutoSave');
+// Bản thử chạy tách riêng bằng GL_INSTANCE (từ 1.4.45) có thư mục dữ liệu riêng: GreenLightOffice-<tên>
+const inst = /^[A-Za-z0-9_]{1,32}$/.test(process.env.GL_INSTANCE || '') ? '-' + process.env.GL_INSTANCE : '';
+const autoDir = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'GreenLightOffice' + inst, 'AutoSave');
 const autoFiles = () => (fs.existsSync(autoDir) ? fs.readdirSync(autoDir).filter((f) => f.includes('~') && !f.includes('.~gl')) : []);
 await step('tự động lưu sau 2 phút vào thư mục AutoSave', async () => {
   const box = await page.locator('.oo-host iframe').boundingBox();

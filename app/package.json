@@ -1,7 +1,7 @@
 {
   "name": "app",
   "private": true,
-  "version": "1.4.43",
+  "version": "1.4.47",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {

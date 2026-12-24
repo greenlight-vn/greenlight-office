@@ -2,8 +2,8 @@
 // Giữ: giá trị, công thức, định dạng số, ô gộp, độ rộng cột, chiều cao dòng.
 // Định dạng ô (viền, màu, phông, căn lề...), cố định ô, định dạng có điều kiện... đọc ở xlsxStyles.ts
 import * as XLSX from 'xlsx';
-import { readXlsxFormat, maxDigitWidth, richDoc, isPlainRef, type SheetFormat, type AutoFilterRaw, type WorkbookName } from './xlsxStyles';
-import { decodeText, isTextSheet } from './textfile';
+import { readXlsxFormat, maxDigitWidth, richDoc, cellOf, type BookFiles, isPlainRef, type SheetFormat, type AutoFilterRaw, type WorkbookName } from './xlsxStyles';
+import { decodeText, isTextSheet } from './textDecode';
 import { ColorKit, getNumfmtLocaleTag, LocaleType, numfmt, type IWorkbookData } from '@univerjs/presets';
 
 type Cell = { v?: string | number | boolean; f?: string; t?: number; s?: { n?: { pattern: string } } | string; p?: { body?: { dataStream?: string } } };
@@ -120,37 +120,56 @@ function fixMojibake(s: string) {
 /** Ghi chú / bình luận ô đọc từ tệp (Univer nhận qua API sau khi tạo sổ) */
 export type CellComment = { sheet: number; r: number; c: number; author: string; text: string };
 
+/** Chữ hiện trong ô lỗi theo mã lỗi của SheetJS */
+const ERR_TEXT: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A', 0x2b: '#GETTING_DATA' };
+/** Gói .xlsx/.xlsm (kể cả .xls thật ra là xlsx đổi đuôi) */
+function isOoxml(data: ArrayBuffer, name: string) {
+  const b = new Uint8Array(data, 0, Math.min(2, data.byteLength));
+  return b[0] === 0x50 && b[1] === 0x4b && /\.(xlsx|xlsm|xltx|xltm|xls|xlt)$/i.test(name);
+}
+
 export function readWorkbook(data: ArrayBuffer, name: string, comments: CellComment[] = []): IWorkbookData {
   // CSV/TSV: tự giải mã UTF-8 / bảng mã tiếng Việt để không lỗi dấu
   const wb = isTextSheet(name)
     ? XLSX.read(decodeText(data), { type: 'string', cellFormula: true, cellNF: true, cellDates: false, ...(/\.(tsv|tab)$/i.test(name) ? { FS: '\t' } : {}) })
     // cellStyles: bắt buộc để SheetJS đọc độ rộng cột / chiều cao hàng / cột ẩn của tệp gốc
-    : XLSX.read(data, { type: 'array', cellFormula: true, cellNF: true, cellDates: false, cellStyles: true });
+    : XLSX.read(data, { type: 'array', cellFormula: true, cellNF: true, cellDates: false, cellStyles: true, bookFiles: true,
+      // Không cần chữ đã định dạng sẵn của từng ô (Univer tự định dạng khi vẽ): bớt khoảng 1/5 thời gian đọc tệp lớn
+      ...(isOoxml(data, name) ? { cellText: false, cellHTML: false } : {}) });
   // Định dạng ô của tệp xlsx (SheetJS bản miễn phí không đọc)
   let fmt: ReturnType<typeof readXlsxFormat> = null;
-  if (!isTextSheet(name)) { try { fmt = readXlsxFormat(data); } catch (e) { console.warn('xlsx format', e); } }
+  if (!isTextSheet(name)) { try { fmt = readXlsxFormat(data, wb as BookFiles); } catch (e) { console.warn('xlsx format', e); } }
   const sheets = wb.SheetNames.map((sn, si) => {
-    const ws = wb.Sheets[sn];
+    const ws = wb.Sheets[sn] ?? {};
     const cells: Record<number, Record<number, Cell>> = {};
-    const range = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 }, e: { r: 0, c: 0 } };
-    for (let r = range.s.r; r <= range.e.r; r++) {
-      for (let c = range.s.c; c <= range.e.c; c++) {
-        const x = ws[XLSX.utils.encode_cell({ r, c })] as XLSX.CellObject | undefined;
-        if (x?.c?.length) for (const k of x.c) if (k.t?.trim()) comments.push({ sheet: si, r, c, author: fixMojibake(k.a || ''), text: fixMojibake(k.t.trim()) });
-        if (!x || (x.v === undefined && !x.f)) continue;
-        const cell: Cell = {};
-        if (x.f) cell.f = '=' + x.f;
-        if (x.t === 'n') { cell.v = x.v as number; cell.t = T_NUMBER; }
-        else if (x.t === 'b') { cell.v = x.v ? 1 : 0; cell.t = T_BOOL; }
-        else if (x.t === 'e') { cell.v = x.w ?? '#ERR'; cell.t = T_STRING; }
-        else if (x.v !== undefined) { cell.v = String(x.v); cell.t = T_STRING; }
-        if (x.z && x.z !== 'General' && typeof x.z === 'string') cell.s = { n: { pattern: x.z } };
-        (cells[r] ??= {})[c] = cell;
-      }
+    const notes: CellComment[] = [];
+    // Duyệt đúng các ô có trong tệp, không duyệt cả vùng <dimension> tệp tự khai: có tệp khai tới XFD1048576
+    // (17 tỉ ô, treo máy), có tệp lại khai thiếu, vd. "A1:B2" (trước đây các ô nằm ngoài bị mất)
+    let endR = 0, endC = 0;
+    for (const ref of Object.keys(ws)) {
+      if (ref.charCodeAt(0) === 33 /* ! */) continue;
+      const x = ws[ref] as XLSX.CellObject | undefined;
+      const { r, c } = XLSX.utils.decode_cell(ref);
+      if (r < 0 || c < 0) continue;
+      if (r > endR) endR = r;
+      if (c > endC) endC = c;
+      if (x?.c?.length) for (const k of x.c) if (k.t?.trim()) notes.push({ sheet: si, r, c, author: fixMojibake(k.a || ''), text: fixMojibake(k.t.trim()) });
+      if (!x || (x.v === undefined && !x.f)) continue;
+      const cell: Cell = {};
+      if (x.f) cell.f = '=' + x.f;
+      if (x.t === 'n') { cell.v = x.v as number; cell.t = T_NUMBER; }
+      else if (x.t === 'b') { cell.v = x.v ? 1 : 0; cell.t = T_BOOL; }
+      else if (x.t === 'e') { cell.v = x.w ?? ERR_TEXT[x.v as number] ?? '#ERR'; cell.t = T_STRING; }
+      else if (x.v !== undefined) { cell.v = String(x.v); cell.t = T_STRING; }
+      if (x.z && x.z !== 'General' && typeof x.z === 'string') cell.s = { n: { pattern: x.z } };
+      (cells[r] ??= {})[c] = cell;
     }
+    notes.sort((a, b) => a.r - b.r || a.c - b.c);
+    comments.push(...notes);
+    for (const m of ws['!merges'] || []) { endR = Math.max(endR, m.e.r); endC = Math.max(endC, m.e.c); }
     const sf = fmt?.sheets[si];
     if (sf) for (const [k, xf] of sf.cellStyle) {
-      const [r, c] = k.split(',').map(Number);
+      const [r, c] = cellOf(k);
       const cell = ((cells[r] ??= {})[c] ??= {});
       cell.s = 'x' + xf; // kiểu đầy đủ (gồm định dạng số) nằm trong bảng styles của sổ
     }
@@ -159,7 +178,7 @@ export function readWorkbook(data: ArrayBuffer, name: string, comments: CellComm
     const cols: Record<number, { w: number; hd?: number; s?: string }> = {};
     // Tệp hay khai báo độ rộng/kiểu cho cả dải cột tới XFD (16384 cột): chỉ giữ phần cần dùng,
     // nếu không khi lưu sẽ ghi 16384 thẻ cột (tệp to gấp hàng chục lần)
-    const colLimit = Math.max(256, range.e.c + 11);
+    const colLimit = Math.max(256, endC + 11);
     (ws['!cols'] || []).forEach((col, i) => {
       if (!col || i >= colLimit) return;
       const w = col.width != null ? Math.round(col.width * mdw) : col.wch != null ? Math.round(col.wch * mdw + 5) : col.wpx;
@@ -182,7 +201,7 @@ export function readWorkbook(data: ArrayBuffer, name: string, comments: CellComm
     const styleOf = (s: unknown) => (typeof s === 'string' ? fmt?.styles[s] : s) as { n?: { pattern?: string }; tb?: number } | undefined;
     // Ô chữ nhiều kiểu (vd. dòng tên công ty đỏ đậm + địa chỉ xanh nhỏ): giữ từng đoạn như Excel/WPS
     if (sf?.rich.size) for (const [k, runs] of sf.rich) {
-      const [r, c] = k.split(',').map(Number);
+      const [r, c] = cellOf(k);
       const cell = cells[r]?.[c];
       if (!cell || cell.f || cell.t !== T_STRING) continue;
       cell.p = richDoc(runs, { ...fmt?.defaultStyle, ...(styleOf(cell.s) as Record<string, unknown> | undefined) });
@@ -191,7 +210,7 @@ export function readWorkbook(data: ArrayBuffer, name: string, comments: CellComm
     const autoRows = wrappedRows(cells, rows, cols, styleOf);
     // Trang tính ẩn khi không đọc được định dạng xlsx (vd .xls mở trực tiếp): lấy từ SheetJS
     const hidden = !sf && !!wb.Workbook?.Sheets?.[si]?.Hidden;
-    return { name: sn, cells, merges, cols, rows, maxR: Math.max(range.e.r, sf?.maxR ?? 0), maxC: Math.max(range.e.c, sf?.maxC ?? 0), fmt: sf, filter, autoRows, hidden };
+    return { name: sn, cells, merges, cols, rows, maxR: Math.max(endR, sf?.maxR ?? 0), maxC: Math.max(endC, sf?.maxC ?? 0), fmt: sf, filter, autoRows, hidden };
   });
   return wrap(name, sheets, fmt?.styles, fmt?.defaultStyle, fmt?.names);
 }
@@ -306,3 +325,11 @@ export function writeWorkbook(data: IWorkbookData, fileName: string, comments: {
   }
   return XLSX.write(wb, { type: 'array', bookType: ext, cellStyles: true }) as ArrayBuffer;
 }
+
+/** Nội dung mọi trang tính dạng CSV */
+export function bookText(data: ArrayBuffer): string {
+  const wb = XLSX.read(new Uint8Array(data), { type: 'array' });
+  return wb.SheetNames.map((s) => `### ${s}\n${XLSX.utils.sheet_to_csv(wb.Sheets[s])}`).join('\n\n');
+}
+/** Sổ của SheetJS cho trình xem đơn giản */
+export const readBookSync = (data: ArrayBuffer) => XLSX.read(data, { type: 'array', cellFormula: true, cellStyles: true, cellDates: true });

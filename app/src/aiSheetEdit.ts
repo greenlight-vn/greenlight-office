@@ -3,6 +3,7 @@
 // Không nhập tĩnh giá trị nào của Univer (AiPanel cũng tải ở phân hệ Ảnh / Trình chiếu); kiểu viền dùng thẳng giá trị của enum.
 import type Anthropic from '@anthropic-ai/sdk';
 import type { FUniver } from '@univerjs/presets';
+import type { PasteOp, PasteWhat } from './sheetPaste';
 
 type In = Record<string, unknown>;
 type FWb = NonNullable<ReturnType<FUniver['getActiveWorkbook']>>;
@@ -61,6 +62,12 @@ export function applyCellFormat(r: FRg, input: In): number {
 }
 
 const T = (x: Anthropic.Beta.BetaTool): Anthropic.Beta.BetaTool => ({ ...x, eager_input_streaming: true });
+/** Kiểu dán và phép tính của copy_range -> lựa chọn của sheetPaste.ts */
+const PASTE_AS: Record<string, PasteWhat> = {
+  all: 'all', values: 'values', formulas: 'formulas', formats: 'formats', values_and_number_formats: 'valuesNum', formulas_and_number_formats: 'formulasNum',
+  values_and_formats: 'valuesSrc', all_except_borders: 'noBorders', all_with_widths: 'allWidths', column_widths: 'widths', validation: 'validation', link: 'link',
+};
+const PASTE_OP: Record<string, PasteOp> = { add: 'add', subtract: 'sub', multiply: 'mul', divide: 'div' };
 export const SHEET_EDIT_TOOLS: Anthropic.Beta.BetaTool[] = [
   T({ name: 'format_matching_cells', description: 'Find the cells whose displayed text contains (or equals) a text and format those cells, without rewriting them: e.g. fill yellow every cell that contains "Hà Nội". With whole_row=true the whole table row of each match is formatted (columns of range). Only the properties you give change. Returns the matching cells.', input_schema: { type: 'object', properties: {
     find: { type: 'string' }, sheet: { type: 'string' },
@@ -75,6 +82,13 @@ export const SHEET_EDIT_TOOLS: Anthropic.Beta.BetaTool[] = [
     rows: { type: 'string', description: 'e.g. 5 or 5:8' }, columns: { type: 'string', description: 'e.g. C or C:E' },
     count: { type: 'integer' }, size_px: { type: 'number' }, auto_fit: { type: 'boolean' },
   }, required: ['action'], additionalProperties: false } }),
+  T({ name: 'copy_range', description: 'Copy a range to another place like Excel Copy + Paste Special (the user\'s clipboard is not touched). Use it instead of rewriting cells to duplicate a table, turn formulas into plain values (paste=values onto the same range), copy only formatting, switch rows and columns (transpose=true), link cells, copy column widths, or add / subtract / multiply / divide a whole range by a cell (operation). Formula references shift like in Excel. If "to" is a multiple of the copied size, the copy is repeated to fill it.', input_schema: { type: 'object', properties: {
+    from: { type: 'string', description: 'Range to copy, e.g. A1:D20' }, to: { type: 'string', description: 'Top-left cell (or range) to paste into, e.g. F1' },
+    sheet: { type: 'string', description: 'Sheet to copy from (default: active sheet)' }, to_sheet: { type: 'string', description: 'Sheet to paste into (default: same as sheet)' },
+    paste: { type: 'string', enum: Object.keys(PASTE_AS), description: 'What to paste (default all). all_with_widths also copies column widths; link writes =A1 style references to the source.' },
+    operation: { type: 'string', enum: Object.keys(PASTE_OP), description: 'Combine with the numbers already in "to": result = existing value (operation) copied value' },
+    skip_blanks: { type: 'boolean', description: 'Blank copied cells do not overwrite existing cells' }, transpose: { type: 'boolean' },
+  }, required: ['from', 'to'], additionalProperties: false } }),
   T({ name: 'merge_cells', description: 'Merge a range into one cell (the top-left value is kept), or unmerge it with unmerge=true.', input_schema: { type: 'object', properties: { range: { type: 'string' }, sheet: { type: 'string' }, unmerge: { type: 'boolean' } }, required: ['range'], additionalProperties: false } }),
   T({ name: 'get_images', description: 'List the pictures (including charts inserted as pictures) on the sheet as JSON: number, top-left cell, width and height in px.', input_schema: { type: 'object', properties: { sheet: { type: 'string' } }, additionalProperties: false } }),
   T({ name: 'insert_attachment_image', description: 'Insert an image the user attached in this chat onto the sheet, with its top-left corner at a cell.', input_schema: { type: 'object', properties: { attachment_id: { type: 'integer', description: 'The id shown as [attachment N]' }, cell: { type: 'string', description: 'e.g. H2 (default: the selected cell)' }, width_px: { type: 'number', description: 'Display width; the height keeps the aspect ratio' }, sheet: { type: 'string' } }, required: ['attachment_id'], additionalProperties: false } }),
@@ -161,6 +175,21 @@ export async function runSheetEditTool(api: FUniver | null, name: string, input:
         }
       }
       throw new Error('"action" must be insert, delete, hide, show or resize');
+    }
+    case 'copy_range': {
+      if (typeof input.from !== 'string' || !input.from || typeof input.to !== 'string' || !input.to) throw new Error('"from" and "to" must be A1 ranges');
+      const n = input.to_sheet;
+      const dest = typeof n === 'string' && n ? wb.getSheetByName(n) : ws;
+      if (!dest) throw new Error(`No sheet named "${String(n)}"`);
+      const what = PASTE_AS[String(input.paste ?? 'all')], op = input.operation === undefined ? 'none' : PASTE_OP[String(input.operation)];
+      if (!what) throw new Error(`"paste" must be one of ${Object.keys(PASTE_AS).join(', ')}`);
+      if (!op) throw new Error(`"operation" must be one of ${Object.keys(PASTE_OP).join(', ')}`);
+      const from = ws.getRange(input.from), to = dest.getRange(input.to);
+      // Nạp khi cần: tệp này dùng cả ở chế độ Ảnh, Trình chiếu nên không kéo thư viện bảng tính vào
+      const { copyRange } = await import('./sheetPaste');
+      const err = await copyRange(api, from, to, { what, op, skipBlanks: input.skip_blanks === true, transpose: input.transpose === true });
+      if (err) throw new Error(err);
+      return `Copied ${from.getA1Notation()} to ${dest.getSheetName()}!${to.getA1Notation()} (${String(input.paste ?? 'all')}${op === 'none' ? '' : `, ${String(input.operation)}`}${input.transpose === true ? ', transposed' : ''}).`;
     }
     case 'merge_cells': {
       if (typeof input.range !== 'string' || !input.range) throw new Error('"range" must be an A1 range');

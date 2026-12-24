@@ -4,6 +4,7 @@ import { registerSaver, saveOut } from './disk';
 import { createPortal } from 'react-dom';
 import JSZip from 'jszip';
 import { Archive } from 'libarchive.js';
+import { combo } from './shortcuts';
 import { extOf, formatOf, KIND_META, type FormatInfo } from './formats';
 import { dateLocale, t } from './i18n';
 import { IS_MOBILE_APP } from './mobile';
@@ -79,7 +80,7 @@ export function ArchiveWindow({ doc, active, qatEl, flash, shared, onClose, onDi
   const [pwInput, setPwInput] = useState('');
   const [pwErr, setPwErr] = useState('');
   const [tab, setTab] = useState('home');
-  const [backstage, setBackstage] = useState(false);
+  const [backstage, setBackstage] = useState<'' | 'info' | 'saveas'>('');
   const [dragOver, setDragOver] = useState(false);
   const fileIn = useRef<HTMLInputElement>(null);
   const dirIn = useRef<HTMLInputElement>(null);
@@ -279,13 +280,14 @@ export function ArchiveWindow({ doc, active, qatEl, flash, shared, onClose, onDi
     return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
   }, []);
 
-  const saveZip = useCallback(async (): Promise<boolean> => {
+  /** as: Lưu Như (tên mới, nơi lưu mới) */
+  const saveZip = useCallback(async (as?: { name: string; to?: string }): Promise<boolean> => {
     if (busy) return false;
-    const targetName = saveName.toLowerCase().endsWith('.zip') ? saveName : saveName.replace(/\.[^.]+$/, '') + '.zip';
+    const targetName = as ? as.name : saveName.toLowerCase().endsWith('.zip') ? saveName : saveName.replace(/\.[^.]+$/, '') + '.zip';
     setBusy(t('Compressing…'));
     try {
       const buf = await buildZip(entries);
-      const r = await saveOut(doc.id, buf, targetName, { mime: 'application/zip' });
+      const r = await saveOut(doc.id, buf, targetName, { mime: 'application/zip', as: !!as, to: as?.to });
       if (!r) return false;
       setRawData(buf);
       setSaveName(r.name);
@@ -302,7 +304,7 @@ export function ArchiveWindow({ doc, active, qatEl, flash, shared, onClose, onDi
   // Tự động lưu và hộp hỏi lưu khi đóng
   useLayoutEffect(() => registerSaver(doc.id, {
     snapshot: async () => ({ data: await buildZip(entries), name: saveName.toLowerCase().endsWith('.zip') ? saveName : saveName.replace(/\.[^.]+$/, '') + '.zip' }),
-    save: saveZip,
+    save: () => saveZip(),
   }));
 
   const openEntry = useCallback(async (entry: ArchiveEntry) => {
@@ -389,9 +391,12 @@ export function ArchiveWindow({ doc, active, qatEl, flash, shared, onClose, onDi
   useEffect(() => {
     if (!active || backstage || pwModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
+      // F12 / Ctrl+Shift+S: Lưu Như; Alt+F: trang Tệp (như các loại tệp khác)
+      const c = combo(e);
+      if (!IS_MOBILE_APP && (c === 'F12' || c === 'Ctrl+Shift+S')) { e.preventDefault(); setBackstage('saveas'); return; }
+      if (!IS_MOBILE_APP && c === 'Alt+F') { e.preventDefault(); setBackstage('info'); return; }
       if (e.target instanceof Element && e.target.closest('input, textarea')) return;
-      if (e.key.toLowerCase() === 's') { e.preventDefault(); void saveZip(); }
+      if (c === 'Ctrl+S') { e.preventDefault(); void saveZip(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -413,15 +418,17 @@ export function ArchiveWindow({ doc, active, qatEl, flash, shared, onClose, onDi
     return (
       <>
         {qat}
-        <Backstage mode="doc" accent={meta.color} initial="info" {...shared}
+        <Backstage mode="doc" accent={meta.color} initial={backstage} {...shared}
           doc={{
             name: saveName,
             fmt: formatOf(saveName) ?? doc.fmt,
             size: rawData?.byteLength ?? totalBytes,
-            canSave: true,
-            onSave: () => void saveZip(),
+            id: doc.id,
+            onSave: () => saveZip(),
+            onSaveAs: (name, _type, to) => saveZip({ name, to }),
+            saveTypes: [{ ext: 'zip', label: t('ZIP Archive') }],
             onClose,
-            onBack: () => setBackstage(false),
+            onBack: () => setBackstage(''),
           }} />
       </>
     );
@@ -437,7 +444,7 @@ export function ArchiveWindow({ doc, active, qatEl, flash, shared, onClose, onDi
         <MobileTopBar name={saveName} sub={busy || t('{n} file(s)', { n: entries.length })} onBack={onClose} />
       ) : (
         <div className="ribbon">
-          <RibbonTabs fileColor={meta.color} onFile={() => setBackstage(true)} tab={tab} setTab={setTab}
+          <RibbonTabs fileColor={meta.color} onFile={() => setBackstage('info')} tab={tab} setTab={setTab}
             tabs={[{ k: 'home', label: t('Home') }]}
             right={<><span className="app-name">{busy || (isRarSource && !convertedZip ? 'RAR' : 'ZIP')}</span><ShareButton flash={flash} getFile={async () => ({ name: saveName, data: rawData && !convertedZip && entries.length && !isRarSource ? rawData : await buildZip(entries) })} /></>} />
           <div className="ribbon-body">

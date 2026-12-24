@@ -142,8 +142,10 @@
 .bs-back-ico { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); flex-shrink: 0; }
 .bs-file-tab { align-self: flex-start; margin: 3px 0 8px 4px; background: var(--accent); color: #fff; border: 1px solid rgba(0,0,0,.25); border-radius: 3px 3px 0 0; font: inherit; font-size: 12px; padding: 3px 16px 4px; cursor: pointer; }
 .bs-item { display: flex; align-items: center; gap: 8px; margin: 1px 0; padding: 7px 14px; background: none; border: 0; border-left: 4px solid transparent; font: inherit; font-size: 13px; color: var(--text); text-align: left; cursor: pointer; }
+
+.bs-item:disabled { opacity: .45; cursor: default; }
 .bs-item svg { color: var(--accent); flex-shrink: 0; }
-.bs-item:not(.on):hover { background: var(--accent-soft); color: var(--text); }
+.bs-item:not(.on):not(:disabled):hover { background: var(--accent-soft); color: var(--text); }
 .bs-item.on:hover { filter: brightness(1.08); }
 .bs-item.on { background: var(--accent); color: #fff; font-weight: 600; }
 .bs-item.on svg { color: #fff; }
@@ -358,8 +360,6 @@ kbd { background: #f3f5f8; border: 1px solid #c5ccd6; border-radius: 2px; paddin
 .kind-sheets { --x-chrome: #f3f3f3; --x-line: #e0e0e0; --x-green: #107c41; --x-hover: #ebebeb; --x-press: #dcdcdc; }
 .kind-sheets > .ribbon { background: var(--x-chrome); zoom: 1; }
 .kind-sheets > .ribbon .ribbon-tabs { height: 34px; min-height: 34px; max-height: 34px; box-sizing: border-box; padding: 0 10px; gap: 3px; align-items: center; }
-.kind-sheets > .ribbon .ribbon-tabs .file-tab { background: none !important; color: #242424; border: 0; box-shadow: none; font-size: 13px; height: 24px; padding: 0 11px; margin: 0; border-radius: 6px; display: inline-flex; align-items: center; }
-.kind-sheets > .ribbon .ribbon-tabs .file-tab:hover { background: var(--x-hover) !important; filter: none; }
 .kind-sheets > .ribbon .ribbon-tabs .rtab { background: none; border: 0; border-radius: 5px; font-size: 13px; color: #242424; padding: 5px 11px; position: relative; box-shadow: none; }
 .kind-sheets > .ribbon .ribbon-tabs .rtab:hover { background: var(--x-hover); }
 .kind-sheets > .ribbon .ribbon-tabs .rtab.on { background: none; font-weight: 600; color: var(--x-green); }
@@ -386,7 +386,7 @@ kbd { background: #f3f5f8; border: 1px solid #c5ccd6; border-radius: 2px; paddin
 .kind-sheets .univer-host { background: #fff; }
 [data-theme="dark"] .kind-sheets { --x-chrome: #1f1f1f; --x-line: #3a3a3a; --x-hover: #2e2e2e; --x-press: #3a3a3a; }
 [data-theme="dark"] .sheet-ribbon .ribbon-body { background: #292929; }
-[data-theme="dark"] .kind-sheets > .ribbon .ribbon-tabs .rtab, [data-theme="dark"] .kind-sheets > .ribbon .ribbon-tabs .file-tab { color: #e6e6e6; }
+[data-theme="dark"] .kind-sheets > .ribbon .ribbon-tabs .rtab { color: #e6e6e6; }
 [data-theme="dark"] .kind-sheets > .ribbon .ribbon-tabs .rtab.on { color: #5fd08a; }
 [data-theme="dark"] .kind-sheets > .ribbon .ribbon-tabs .rtab.on::after { background: #5fd08a; }
 
@@ -399,6 +399,8 @@ kbd { background: #f3f5f8; border: 1px solid #c5ccd6; border-radius: 2px; paddin
 .upd-dlg { position: static; width: min(460px, calc(100vw - 24px)); }
 .upd-head { display: flex; gap: 12px; align-items: center; }
 .upd-head b { font-size: 14px; color: var(--text); }
+.upd-beta { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 10px; background: #ffeccc; color: #8a5200; font-size: 11.5px; font-weight: 600; }
+[data-theme="dark"] .upd-beta { background: #55400f; color: #ffd98a; }
 .upd-notes-h { font-weight: 600; color: var(--text); border-bottom: 1px solid #dfe5ee; padding-bottom: 3px; }
 .upd-notes { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); padding: 8px 10px; }
 .upd-prog { display: flex; flex-direction: column; gap: 4px; }
@@ -839,7 +841,42 @@ html:not([data-theme]) .app .win-btn:not(.close):active { background: rgba(16,32
 .titlebar .qat-btn { color: #fff; width: 26px; height: 26px; border-radius: 4px; }
 .titlebar .qat-btn svg { width: 16px; height: 16px; }
 .titlebar .qat-btn:hover { background: rgba(255,255,255,.18); border-color: transparent; }
-.titlebar .doc-tabs { flex: 1; min-width: 0; align-self: stretch; align-items: flex-end; background: none; border: 0; padding: 0; gap: 3px; }
+.titlebar .doc-tabs { flex: 1; min-width: 0; overflow: hidden; align-self: stretch; align-items: flex-end; background: none; border: 0; padding: 0; gap: 3px; }
+.titlebar .doc-tab.home { flex-shrink: 0; }
+/* Nhiều thẻ hơn khung: hàng thẻ cuộn ngang, hai mũi tên ở hai đầu, mép mờ dần phía còn thẻ khuất (DocTabs.tsx) */
+.doc-strip { display: flex; align-items: flex-end; align-self: stretch; gap: 3px; flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+  --fl: 0px; --fr: 0px; }
+.doc-strip::-webkit-scrollbar { display: none; }
+.doc-strip.more-left { --fl: 22px; }
+.doc-strip.more-right { --fr: 22px; }
+.doc-strip:is(.more-left, .more-right) { mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+.doc-strip .x.guard:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.tabs-arrow { display: inline-grid; place-items: center; margin-bottom: 2px; flex-shrink: 0; width: 24px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.tabs-arrow:hover { background: rgba(255,255,255,.18); }
+.tabs-arrow:active { background: rgba(255,255,255,.3); }
+html:not([data-theme]) .app .tabs-arrow:hover { background: rgba(16,32,51,.1); }
+html:not([data-theme]) .app .tabs-arrow:active { background: rgba(16,32,51,.18); }
+.app .tabs-arrow[aria-disabled="true"] { opacity: .35; cursor: default; background: transparent !important; }
+/* Kéo thẻ: đổi chỗ trong hàng, kéo ra khỏi thanh tiêu đề thành cửa sổ riêng (DocTabs.tsx, windows.ts) */
+.titlebar .doc-tabs { position: relative; }
+.doc-strip .doc-tab { -webkit-user-drag: none; touch-action: pan-x; }
+.doc-strip.dragging, .doc-strip.dragging .doc-tab { cursor: grabbing; }
+/* Thẻ đang kéo nổi lên trên các thẻ khác và đi theo chuột (độ dời đặt bằng style.transform) */
+.doc-strip .doc-tab.drag { position: relative; z-index: 3; box-shadow: 0 3px 12px rgba(15, 23, 42, .28); }
+.doc-strip.dragging .doc-tab:not(.drag) { pointer-events: none; }
+/* Thẻ đã rời thanh tiêu đề: trong hàng chỉ còn cái bóng mờ giữ chỗ, hình thẻ đi theo chuột do vỏ app vẽ */
+.doc-strip .doc-tab.drag-out { opacity: .35; box-shadow: none; }
+/* Thẻ của cửa sổ khác đang được kéo ngang qua: vạch báo chỗ sẽ chèn */
+.tab-drop-mark { position: absolute; bottom: 2px; width: 3px; height: 26px; margin-left: -1px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(15, 23, 42, .25); pointer-events: none; z-index: 4; }
+html:not([data-theme]) .app .tab-drop-mark { background: #156843; box-shadow: none; }
+/* Bảng lệnh khi bấm chuột phải vào thẻ */
+.tab-menu { position: fixed; z-index: 3000; min-width: 220px; padding: 5px; display: flex; flex-direction: column; background: #fff; color: var(--text);
+  border: 1px solid var(--m-stroke-soft, #e6e9ee); border-radius: var(--m-r-lg, 8px); box-shadow: 0 10px 30px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08); font-size: 13px; }
+.tab-menu button { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 7px 10px; border: 0; border-radius: var(--m-r, 6px); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tab-menu button:hover:not(:disabled), .tab-menu button:focus-visible { background: var(--m-hover, rgba(15, 23, 42, .055)); outline: 0; }
+.tab-menu button:disabled { opacity: .45; cursor: default; }
+.tab-menu kbd { font: inherit; font-size: 11.5px; opacity: .6; }
+[data-theme="dark"] .tab-menu { background: #1f2634; border-color: #3a4559; }
 .titlebar .doc-tab { height: 30px; color: #fff; font-size: 13px; border-radius: 7px 7px 0 0; padding: 0 6px 0 12px; }
 .titlebar .doc-tab:hover { background: rgba(255,255,255,.16); }
 .titlebar .doc-tab.on { background: var(--chrome-top, #f3f6fa); color: var(--text); border-color: transparent; margin-bottom: 0; height: 32px; }
@@ -1068,8 +1105,6 @@ body.bd-erase canvas, .tiptap.bd-erase td { cursor: url("data:image/svg+xml,%3Cs
 .pcard-pages input { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid #8e9db3; border-radius: 3px; }
 .pcard-info { flex: 0 0 16px; height: 16px; border-radius: 50%; border: 1px solid #1f5aa6; color: #1f5aa6; font-size: 11px; line-height: 14px; text-align: center; font-style: italic; cursor: help; }
 .print-left .printer-acts { max-width: 290px; margin-bottom: 4px; }
-.print-left .print-sharp { max-width: 290px; margin: 2px 0 8px; font-size: 13px; }
-.print-left .print-sharp b { font-weight: 600; }
 .print-left .print-sent { max-width: 290px; margin: 0 0 6px; font-size: 12px; }
 
 /* Nút ⋮⋮ cạnh đoạn + menu đánh dấu tiêu đề (như WPS) */
@@ -1100,6 +1135,7 @@ html:not([data-theme]) .titlebar .qat {border-color:#c9d1dc}
 .app .titlebar .lang-switch {border-radius:7px}
 .app .ribbon {zoom:1;background:var(--surface)}
 .app .ribbon-tabs {height:34px;min-height:34px;max-height:34px;box-sizing:border-box;gap:3px;align-items:center;padding:0 10px;background:var(--surface)}
+/* Nút Tệp: giống nhau ở mọi loại tệp, chỉ khác màu theo loại. Trình chiếu vẽ nút này trong khung riêng: sửa ở đây thì sửa cả #tabs button:first-child trong slides/index.html */
 .app .ribbon-tabs .file-tab {display:flex;align-items:center;gap:6px;height:24px;border:0;padding:0 11px;font-size:13px;border-radius:6px;box-shadow:none}
 .app .ribbon-tabs .file-tab::before {content:"";width:13px;height:8px;border-block:1.5px solid currentColor;background:linear-gradient(currentColor,currentColor) center/100% 1.5px no-repeat}
 .app .ribbon-tabs .rtab {font-size:13px;padding:5px 11px;border:0;margin:0;border-radius:5px}
@@ -1134,6 +1170,12 @@ html:not([data-theme]) .titlebar .qat {border-color:#c9d1dc}
 
 /* Trình xem & chỉnh sửa ảnh */
 .img-main, .slides-main { flex: 1; min-height: 0; display: flex; }
+/* Trình chiếu: trang Tệp của app (In, Tùy chọn) hiện thay chỗ trình soạn. Trình soạn vẫn giữ nguyên chỗ và kích thước bên dưới,
+   chỉ ẩn đi: nội dung đang sửa không mất và trang In vẫn dựng được các trang chiếu đúng bố cục. */
+.slides-win { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
+.slides-main.behind { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+/* Trang Tệp nằm ngang hàng với khung soạn: không để nội dung rộng (bản xem trước trang chiếu 1280px) đẩy nó rộng hơn cửa sổ */
+.slides-win > .backstage { min-width: 0; }
 .img-main .engine-image { flex: 1; min-width: 0; }
 .kind-image .ribbon .big { padding-inline: 5px; font-size: 11px; }
 .kind-image .rgroup { padding: 0 4px; }
@@ -1216,6 +1258,9 @@ html:not([data-theme]) .titlebar .qat {border-color:#c9d1dc}
 /* ---------------- Văn bản bằng lõi ONLYOFFICE (khung trình soạn tự có Ribbon và thanh trạng thái) ---------------- */
 .oo-wrap { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; background: #f7f7f7; }
 .oo-host { position: relative; flex: 1; min-width: 0; }
+/* Khung trình soạn dựng sẵn (ooFrames.ts): kích thước thật nhưng không hiện */
+.oo-spare { position: fixed; inset: 40px 0 0; visibility: hidden; pointer-events: none; z-index: -1; overflow: hidden; }
+.oo-spare iframe { display: block; width: 100%; height: 100%; border: 0; }
 .oo-host iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
 /* Đang kéo đổi bề rộng khung AI: không để khung trình soạn nuốt sự kiện chuột */
 body.ai-resizing iframe { pointer-events: none; }

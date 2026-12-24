@@ -2,7 +2,7 @@
 
 GreenLight Office là bộ ứng dụng văn phòng miễn phí, mã nguồn mở, hỗ trợ làm việc với Word, Excel, PowerPoint và PDF.
 
-**Phiên bản mã nguồn ứng dụng:** 1.4.43.
+**Phiên bản mã nguồn ứng dụng:** 1.4.47.
 
 ## Mã nguồn và cấu trúc
 
@@ -36,10 +36,10 @@ GreenLight Office phát hành theo GNU Affero General Public License phiên bả
 
 Các thông báo và giấy phép bên thứ ba: [app/public/THIRD-PARTY-NOTICES.txt](app/public/THIRD-PARTY-NOTICES.txt) và [onlyoffice/README.md](onlyoffice/README.md).
 
-## Dựng bản Windows 1.4.43
+## Dựng bản Windows 1.4.47
 
 1. Trên Ubuntu có Node.js 22, tar, dpkg, xz và unzip, chạy `node onlyoffice/fetch.mjs --platform win`. Công cụ kiểm SHA-256 của các gói gốc. Xem [các thay đổi đối với ONLYOFFICE](onlyoffice/README.md).
 2. Chép nguyên thư mục `onlyoffice/dist/win` sang cùng đường dẫn trong cây mã nguồn trên Windows x64 có Node.js 22, .NET SDK, công cụ .NET Framework 4.8 và IExpress.
 3. Tại thư mục gốc, chạy `npm ci --prefix app`, sau đó chạy `.\desktop\installer\build.ps1` bằng Windows PowerShell. Bộ cài nằm tại `desktop/GreenLight-Office-Setup.exe`.
 
-Bản mã nguồn ứng dụng ngày 21/12/2026 tách giao diện quản trị, cập nhật thông báo giấy phép và thay các tệp mẫu thử nghiệm. Bản dành cho di động giữ phiên bản 1.4.36+9. Việc tự dựng ứng dụng không cấp quyền quản lý dịch vụ GreenLight.
+Mã nguồn này ứng với bản 1.4.47, bản ổn định đang phát hành cho Windows (tháng 12/2026). So với kho nội bộ, giao diện quản trị và phần máy chủ (cùng các bài thử cần tới chúng) được tách riêng, liên kết mã nguồn trỏ về kho này. Bản dành cho di động giữ phiên bản 1.4.36+9. Việc tự dựng ứng dụng không cấp quyền quản lý dịch vụ GreenLight.

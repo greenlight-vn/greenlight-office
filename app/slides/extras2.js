@@ -1,4 +1,5 @@
 // Chữ nghệ thuật (WordArt) và tiện ích màu cho bảng của Trình chiếu.
+import { say } from './lang.js';
 
 const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '#153c36');
 const mix = (c, to, k) => {
@@ -11,11 +12,11 @@ export const tint = (c, k) => mix(c, 255, 1 - k);
 const shade = (c, k) => mix(c, 0, k);
 
 export const ARTS = [
-  { id: 'outline', label: 'Chữ viền' },
-  { id: 'shadow', label: 'Đổ bóng' },
-  { id: 'gradient', label: 'Chuyển màu' },
-  { id: 'neon', label: 'Phát sáng' },
-  { id: 'block', label: 'Nổi khối' },
+  { id: 'outline', label: say('Chữ viền') },
+  { id: 'shadow', label: say('Đổ bóng') },
+  { id: 'gradient', label: say('Chuyển màu') },
+  { id: 'neon', label: say('Phát sáng') },
+  { id: 'block', label: say('Nổi khối') },
 ];
 
 /** Áp kiểu chữ nghệ thuật `o.art` lên phần tử chứa chữ (xóa kiểu cũ trước) */

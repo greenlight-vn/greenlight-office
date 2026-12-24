@@ -14,6 +14,13 @@ import {
 import { CHART_TYPES, CHART_COLORS, chartSvg, parseChartText, chartToText } from './chart-svg.js';
 import { ARTS, applyArt, artPptx, tint } from './extras2.js';
 import { SHAPES, THEMES, themeById, retheme, GRADS, gradCss, gradToPng, SYMBOLS, CASES, normalizeLink } from './extras.js';
+import { SHADOWS, REFLECT, SEPIA, duoOf, withAlpha, gradAlpha, makeGrad, parseGrad, isHex, clamp, effectFilter, imageFilter, softFilter, setGeom, toLocal, moveEdges } from './style.js';
+import { all as xmlAll, finishItem, mergeText, diffStyle, patchItem, patchBackground } from './pptx-style.js';
+import { createFormatUi } from './format-ui.js';
+import { createLaser, LASERS } from './laser.js';
+import { say, sayStatic } from './lang.js';
+
+sayStatic(document.body);
 
 const $ = (id) => document.getElementById(id),
   el = (tag, parent, cls = '') => {
@@ -54,11 +61,11 @@ const text = (value, x = 100, y = 100, w = 950, h = 120, size = 44, color = '#15
 const shape = (type, x, y, w, h, color) => ({ type, x, y, w, h, color });
 
 const LAYOUTS = [
-  { kind: 0, label: 'Trang bìa' },
-  { kind: 1, label: 'Tiêu đề & Nội dung' },
-  { kind: 2, label: 'Trang trắng' },
-  { kind: 3, label: 'Hai cột' },
-  { kind: 4, label: 'Chỉ tiêu đề' },
+  { kind: 0, label: say('Trang bìa') },
+  { kind: 1, label: say('Tiêu đề & Nội dung') },
+  { kind: 2, label: say('Trang trắng') },
+  { kind: 3, label: say('Hai cột') },
+  { kind: 4, label: say('Chỉ tiêu đề') },
 ];
 
 function baseLayout(kind = 1) {
@@ -70,32 +77,32 @@ function baseLayout(kind = 1) {
       shape('ellipse', 890, 320, 340, 340, '#c6ed99'),
       shape('rect', 80, 115, 90, 10, '#e25a2b'),
       text('GREENLIGHT   /   OFFICE', 80, 148, 700, 50, 24, '#14745b', true),
-      text('Tiêu đề bài\ntrình chiếu', 75, 235, 740, 240, 88, '#103f35', true),
-      text('Nhấp đúp để thêm phụ đề', 80, 530, 720, 100, 34, '#55716b'),
+      text(say('Tiêu đề bài\ntrình chiếu'), 75, 235, 740, 240, 88, '#103f35', true),
+      text(say('Nhấp đúp để thêm phụ đề'), 80, 530, 720, 100, 34, '#55716b'),
     ];
   } else if (kind === 1) {
     items = [
-      text('Tiêu đề trang', 80, 65, 1120, 105, 62, '#104b40', true),
+      text(say('Tiêu đề trang'), 80, 65, 1120, 105, 62, '#104b40', true),
       shape('rect', 80, 180, 110, 8, '#e25a2b'),
-      text('Nhấp đúp để thêm nội dung', 80, 235, 1120, 425, 36),
+      text(say('Nhấp đúp để thêm nội dung'), 80, 235, 1120, 425, 36),
     ];
   } else if (kind === 3) {
     items = [
-      text('Tiêu đề trang', 80, 65, 1120, 95, 58, '#104b40', true),
+      text(say('Tiêu đề trang'), 80, 65, 1120, 95, 58, '#104b40', true),
       shape('rect', 80, 170, 110, 8, '#e25a2b'),
-      text('Cột nội dung trái', 80, 220, 535, 440, 32),
-      text('Cột nội dung phải', 665, 220, 535, 440, 32),
+      text(say('Cột nội dung trái'), 80, 220, 535, 440, 32),
+      text(say('Cột nội dung phải'), 665, 220, 535, 440, 32),
     ];
   } else if (kind === 4) {
     items = [
-      text('Tiêu đề trang', 80, 65, 1120, 105, 62, '#104b40', true),
+      text(say('Tiêu đề trang'), 80, 65, 1120, 105, 62, '#104b40', true),
       shape('rect', 80, 180, 110, 8, '#e25a2b'),
     ];
   }
   return { bg: '#ffffff', notes: '', layoutKind: kind, items };
 }
 
-let deck = { name: 'Bài trình chiếu 1', slides: [baseLayout(0)] },
+let deck = { name: say('Bài trình chiếu 1'), slides: [baseLayout(0)] },
   index = 0,
   selected = -1,
   tab = 1,
@@ -122,12 +129,56 @@ let host,
   showRunner = null,
   previewRunner = null;
 
+const ui = createFormatUi({
+  el,
+  item,
+  boxOf: (o) => boxOf(o),
+  textOf: (o) => textOf(o),
+  cloneItem: (o) => cloneItem(o),
+  nodeOf: (o) => nodeOf(o),
+  repaintItem: (o, as) => repaintItem(o, as),
+  refreshThumb: () => refreshThumb(),
+  checkpoint, save, change, closePopovers, themeOf,
+  toolbar: () => toolbar(),
+  desk: () => $('desk'),
+  editing: () => $('show').hidden && !previewRunner && !document.body.classList.contains('view-mode') && !printPreview && !$('frame').querySelector('[contenteditable="true"],[contenteditable="plaintext-only"]'),
+  button: (label, fn, parent, large) => iconButton(label, fn, parent, large),
+  shapeIcon: (def) => shapeIcon(def),
+  thumbImage: (box, o) => {
+    const { n } = paintItemNode(box, { ...o, x: 0, y: 0 }, -1, 'thumb', false, slide());
+    n.style.cssText = 'position:relative;width:100%;height:100%';
+    n.querySelector('img').style.objectFit = 'cover';
+  },
+  addArrange: (t, o) => addArrangeColumn(t, o),
+  reorder: (mode) => reorderItem(mode),
+  remove: () => remove(),
+  editLink: (o) => editLink(o),
+  chartDialog: (o) => chartDialog(o),
+  addText: () => addText(),
+  addPicture: () => $('photo').click(),
+  replacePicture: (o) => replacePicture(o),
+  savePicture: (o) => savePicture(o),
+  typeText: () => { const o = item(); if (o?.type === 'text') editText(selected); else if (o) typeInShape(o); },
+  copy: () => copyItem(),
+  cut: () => { copyItem(); remove(); },
+  paste: () => pasteAny(),
+  duplicate: () => { if (item()) pasteObject(item()); },
+  backgroundMenu: (at) => backgroundMenu(at),
+  gridOn: () => showGrid,
+  toggleGrid: () => { showGrid = !showGrid; fit(); toolbar(); },
+});
+
 function stopPreview() {
   previewRunner?.destroy();
   previewRunner = null;
 }
 
+let restoreOnClose = false; // nền trang đang vẽ tạm theo bảng chọn: trả lại khi bảng đóng
 function closePopovers() {
+  ui.clearPreview();
+  const page = $('frame').querySelector('.page');
+  if (page && (restoreOnClose || document.querySelector('.sl-pop'))) paintBackground(page, slide());
+  restoreOnClose = false;
   document.querySelectorAll('.sl-ctx,.sl-pop').forEach((n) => n.remove());
 }
 
@@ -138,14 +189,14 @@ function save() {
   revision++;
   if (host) {
     host.dirty();
-    $('status').textContent = 'Chưa lưu';
+    $('status').textContent = say('Chưa lưu');
     return;
   }
   try {
     localStorage.setItem(key, JSON.stringify(deck));
-    $('status').textContent = '✓ Đã lưu trên máy';
+    $('status').textContent = say('✓ Đã lưu trên máy');
   } catch {
-    $('status').textContent = 'Chưa lưu · Hãy lưu PPTX';
+    $('status').textContent = say('Chưa lưu · Hãy lưu PPTX');
   }
 }
 
@@ -187,6 +238,7 @@ function commit() {
 function change(fn) {
   checkpoint();
   fn();
+  if (item()) syncPartner(item());
   commit();
 }
 
@@ -411,7 +463,23 @@ function itemTransform(o) {
   return tf.join(' ');
 }
 
-function paintItemNode(page, o, idx, rootId, isEdit, s) {
+/** Viền của ảnh đã cắt theo hình đa giác (viền CSS chỉ vẽ được khung chữ nhật) */
+function clipOutline(o, split) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'polygon');
+  svg.setAttribute('class', 'obj-pic-line');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  p.setAttribute('points', o.clip.replace(/^polygon\(|\)$|%/g, ''));
+  const w = o.strokeWidth || 2;
+  for (const [k, v] of [['fill', 'none'], ['stroke', split ? withAlpha(o.strokeColor, o.strokeOpacity) : o.strokeColor], ['stroke-width', w], ['vector-effect', 'non-scaling-stroke'], ['stroke-linejoin', 'round']]) p.setAttribute(k, String(v));
+  if (o.strokeDash === 'dashed') p.setAttribute('stroke-dasharray', `${w * 4} ${w * 2}`);
+  if (o.strokeDash === 'dotted') p.setAttribute('stroke-dasharray', `${w} ${w * 2}`);
+  svg.append(p);
+  return svg;
+}
+
+// reuse: thẻ <img> đang có trên trang, dùng lại khi vẽ lại một ảnh để không phải giải mã ảnh lần nữa
+function paintItemNode(page, o, idx, rootId, isEdit, s, reuse = null) {
   const n = el('div', page, o.master ? 'obj master-obj' : 'obj');
   if (o.master) n.style.pointerEvents = 'none';
   position(n, o);
@@ -428,44 +496,48 @@ function paintItemNode(page, o, idx, rootId, isEdit, s) {
     if (o.groupSpids?.length) n.dataset.groupspids = o.groupSpids.join(' ');
   }
 
-  const filters = [];
-  if (o.shadow === 'soft') filters.push('drop-shadow(0 4px 10px rgba(0,0,0,.28))');
-  if (o.shadow === 'strong') filters.push('drop-shadow(0 8px 18px rgba(0,0,0,.48))');
-  if (o.glow) filters.push(`drop-shadow(0 0 10px ${o.glow})`);
-  if (filters.length) n.style.filter = filters.join(' ');
+  const fx = effectFilter(o);
+  if (fx) n.style.filter = fx;
+  /** Viền mềm và phản chiếu đặt trên phần nội dung, để tay nắm chọn không bị ảnh hưởng */
+  const finish = (c) => {
+    if (o.soft) c.style.filter = softFilter(n, o);
+    if (o.reflect) c.style.webkitBoxReflect = `below 2px linear-gradient(transparent ${100 - REFLECT.size * 100}%, rgba(0,0,0,${REFLECT.a}))`;
+    return { n, c };
+  };
+  // Viền mờ khác nền: tô riêng từng phần. Mờ như nhau thì làm mờ cả khối.
+  const split = o.strokeOpacity != null && Math.abs(o.strokeOpacity - (o.opacity ?? 1)) > 0.004;
+  const border = () => `${o.strokeWidth || 2}px ${o.strokeDash || 'solid'} ${split ? withAlpha(o.strokeColor, o.strokeOpacity) : o.strokeColor}`;
 
   if (o.type === 'image') {
-    if (o.crop) {
-      const wrap = el('div', n, 'obj-crop-wrap');
-      const img = el('img', wrap);
+    const c = el('div', n, 'obj-crop-wrap');
+    const pic = el('div', c, 'obj-pic');
+    const img = reuse || document.createElement('img');
+    pic.append(img);
+    if (!reuse) {
       img.loading = isEdit || rootId === 'screen' ? 'eager' : 'lazy';
       img.src = o.data;
       img.draggable = false;
-      const { l = 0, t = 0, r = 0, b = 0 } = o.crop;
-      const cw = Math.max(0.05, 1 - l - r);
-      const ch = Math.max(0.05, 1 - t - b);
-      Object.assign(img.style, {
-        width: (100 / cw) + '%',
-        height: (100 / ch) + '%',
-        left: (-l * 100 / cw) + '%',
-        top: (-t * 100 / ch) + '%',
-      });
-      if (o.clip) wrap.style.clipPath = o.clip;
-      applyShapeRadius(wrap, o);
-      if (o.strokeColor) wrap.style.border = `${o.strokeWidth || 2}px ${o.strokeDash || 'solid'} ${o.strokeColor}`;
-      if (o.opacity != null) wrap.style.opacity = o.opacity;
-    } else {
-      const c = el('img', n, 'content');
-      c.loading = isEdit || rootId === 'screen' ? 'eager' : 'lazy';
-      c.src = o.data;
-      c.draggable = false;
-      c.style.objectFit = 'fill';
-      if (o.clip) c.style.clipPath = o.clip;
-      applyShapeRadius(c, o);
-      if (o.strokeColor) c.style.border = `${o.strokeWidth || 2}px ${o.strokeDash || 'solid'} ${o.strokeColor}`;
-      if (o.opacity != null) c.style.opacity = o.opacity;
     }
-    return { n, c: n.firstElementChild };
+    const { l = 0, t = 0, r = 0, b = 0 } = o.crop || {};
+    const cw = Math.max(0.05, 1 - l - r);
+    const ch = Math.max(0.05, 1 - t - b);
+    Object.assign(img.style, {
+      width: (100 / cw) + '%',
+      height: (100 / ch) + '%',
+      left: (-l * 100 / cw) + '%',
+      top: (-t * 100 / ch) + '%',
+      filter: imageFilter(n, o),
+    });
+    if (o.clip) pic.style.clipPath = o.clip;
+    applyShapeRadius(c, o);
+    if (o.strokeColor && o.clip) pic.after(clipOutline(o, split));
+    else if (o.strokeColor) {
+      const line = el('div', c, 'obj-pic-line');
+      line.style.border = border();
+      applyShapeRadius(line, o);
+    }
+    if (o.opacity != null) (split ? pic : c).style.opacity = o.opacity;
+    return finish(c);
   }
 
   const c = el('div', n, 'content');
@@ -477,6 +549,10 @@ function paintItemNode(page, o, idx, rootId, isEdit, s) {
     const h = Math.max(1, o.h);
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.setAttribute('preserveAspectRatio', 'none');
+    // Đường ngang, đường dọc trong tệp PowerPoint có khung cao (rộng) bằng 0: vẫn phải vẽ và bấm chọn được
+    Object.assign(svg.style, { width: w + 'px', height: h + 'px' });
+    c.style.overflow = 'visible';
+    if (isEdit) el('div', n, 'line-hit');
     const strokeCol = o.strokeColor || o.color || '#153c36';
     const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     if (o.h < 2 || o.flat) {
@@ -501,11 +577,12 @@ function paintItemNode(page, o, idx, rootId, isEdit, s) {
     }
     svg.append(ln);
     c.append(svg);
+    if (o.opacity != null) c.style.opacity = o.opacity;
   } else if (o.type === 'text') {
     renderText(c, o);
     if (o.opacity != null) c.style.opacity = o.opacity;
   } else if (o.type === 'chart') {
-    renderChart(c, o);
+    renderChart(c, o, s);
   } else if (o.type === 'table') {
     renderTable(c, o);
   } else if (o.svgPath) {
@@ -514,14 +591,15 @@ function paintItemNode(page, o, idx, rootId, isEdit, s) {
     svg.setAttribute('viewBox', `0 0 ${o.svgPath.w} ${o.svgPath.h}`);
     svg.setAttribute('preserveAspectRatio', 'none');
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-    const gradUrl = o.grad ? buildSvgGradient(defs, o.grad) : null;
+    const gradUrl = o.grad ? buildSvgGradient(defs, split ? gradAlpha(o.grad, o.opacity ?? 1) : o.grad) : null;
     if (defs.children.length) svg.append(defs);
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', o.svgPath.d);
-    path.setAttribute('fill', gradUrl || (o.color && o.color !== 'transparent' ? o.color : 'none'));
+    path.setAttribute('fill', gradUrl || (o.color && o.color !== 'transparent' ? (split ? withAlpha(o.color, o.opacity ?? 1) : o.color) : 'none'));
     if (o.strokeColor) {
       const sw = Math.max(1, o.strokeWidth || 2);
-      path.setAttribute('stroke', o.strokeColor);
+      path.setAttribute('stroke', split ? withAlpha(o.strokeColor, o.strokeOpacity) : o.strokeColor);
+      path.setAttribute('stroke-linejoin', 'round');
       path.setAttribute('stroke-width', String(sw));
       path.setAttribute('vector-effect', 'non-scaling-stroke');
       if (o.strokeDash === 'dashed') path.setAttribute('stroke-dasharray', `${sw * 4} ${sw * 2}`);
@@ -529,15 +607,16 @@ function paintItemNode(page, o, idx, rootId, isEdit, s) {
     }
     svg.append(path);
     c.append(svg);
-    c.style.opacity = o.opacity ?? 1;
+    c.style.overflow = 'visible';
+    c.style.opacity = split ? 1 : o.opacity ?? 1;
   } else {
-    c.style.backgroundColor = o.color || 'transparent';
-    if (o.grad) c.style.backgroundImage = o.grad;
-    c.style.opacity = o.opacity ?? 1;
+    c.style.backgroundColor = o.grad ? 'transparent' : (split ? withAlpha(o.color, o.opacity ?? 1) : o.color) || 'transparent';
+    if (o.grad) c.style.backgroundImage = split ? gradAlpha(o.grad, o.opacity ?? 1) : o.grad;
+    c.style.opacity = split ? 1 : o.opacity ?? 1;
     if (o.clip) c.style.clipPath = o.clip;
     if (o.type === 'ellipse') c.style.borderRadius = '50%';
     else applyShapeRadius(c, o);
-    if (o.strokeColor) c.style.border = `${o.strokeWidth || 2}px ${o.strokeDash || 'solid'} ${o.strokeColor}`;
+    if (o.strokeColor) c.style.border = border();
   }
 
   if (o.link && !o.master) {
@@ -558,12 +637,219 @@ function paintItemNode(page, o, idx, rootId, isEdit, s) {
       b.textContent = String(order + 1);
     }
   }
-  return { n, c };
+  return finish(c);
 }
 
-function paint(root, s, z, edit = false) {
-  root.replaceChildren();
-  const page = el('div', root, 'page');
+// ───────── Hình có chữ ─────────
+// Hình và chữ bên trong nó là hai đối tượng trong bài: đọc từ PPTX thì cùng `spid`, gõ chữ vào hình trong app thì cùng `pairId`.
+// Người dùng thấy chúng là một: tô màu, viền, độ mờ áp cho hình; di chuyển, xoay, xóa áp cho cả hai.
+const samePair = (a, b) => a !== b && ((a.spid && a.spid === b.spid) || (a.pairId && a.pairId === b.pairId)) && (a.type === 'text') !== (b.type === 'text');
+const partnerOf = (o, items = slide().items) => (o && items.find((x) => samePair(x, o))) || null;
+const boxOf = (o) => (o?.type === 'text' ? partnerOf(o) || o : o);
+const textOf = (o) => (o?.type === 'text' ? o : partnerOf(o));
+const withPartner = (o) => [o, partnerOf(o)].filter(Boolean);
+/** Chép vị trí, góc xoay của đối tượng sang phần còn lại của cặp hình và chữ */
+function syncPartner(o) {
+  const p = partnerOf(o);
+  if (!p) return;
+  for (const k of ['x', 'y', 'w', 'h', 'rot', 'flipH', 'flipV']) {
+    if (o[k] === undefined) delete p[k];
+    else p[k] = o[k];
+  }
+}
+const cloneItem = (o) => (o.type === 'image' ? { ...o } : structuredClone(o));
+
+const nodeOf = (o) => $('frame').querySelector(`.obj[data-idx="${slide().items.indexOf(o)}"]`);
+/** Vẽ lại riêng một đối tượng trên trang đang sửa (không dựng lại cả trang). as: vẽ theo bản xem trước này */
+function repaintItem(o, as = o) {
+  const live = nodeOf(o), page = live?.parentNode;
+  if (!live) return;
+  const { n } = paintItemNode(page, as, slide().items.indexOf(o), 'frame', true, slide(), live.querySelector('img'));
+  const grips = [...live.children].filter((x) => x.classList.contains('handle') || x.classList.contains('turn'));
+  live.replaceChildren(...n.childNodes, ...grips);
+  live.style.cssText = n.style.cssText;
+  n.remove();
+}
+
+const GRIPS = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+function choose(n, o) {
+  n.classList.add('chosen');
+  for (const g of GRIPS) {
+    if (o.type === 'line' && (o.flat || o.h < 2) && g !== 'e' && g !== 'w') continue;
+    el('div', n, 'handle g-' + g).dataset.grip = g;
+  }
+  const turn = el('div', n, 'turn');
+  turn.title = say('Kéo để xoay (giữ Shift: từng nấc 15°)');
+  turn.textContent = '⟳';
+}
+function unchoose(page) {
+  const n = page.querySelector('.chosen');
+  n?.classList.remove('chosen');
+  n?.querySelectorAll('.handle,.turn').forEach((x) => x.remove());
+}
+
+/** Đường gióng khi kéo: bắt dính vào mép, tâm của trang và của các đối tượng khác. Trả về phần bù [dx, dy] */
+function snapMove(page, o, x, y) {
+  page.querySelectorAll('.guide').forEach((g) => g.remove());
+  const near = 6 / scale, mine = withPartner(o), best = [];
+  [['x', 'w', x, 1280], ['y', 'h', y, 720]].forEach(([p, d, at, size], k) => {
+    const lines = [0, size / 2, size];
+    for (const it of slide().items) if (!mine.includes(it) && !it.rot) lines.push(it[p], it[p] + it[d] / 2, it[p] + it[d]);
+    let hit = null;
+    for (const f of [0.5, 0, 1]) for (const v of lines) {
+      const gap = v - (at + o[d] * f);
+      if (Math.abs(gap) < near && (!hit || Math.abs(gap) < Math.abs(hit.gap) - 0.01)) hit = { gap, v };
+    }
+    best[k] = hit?.gap || 0;
+    if (!hit) return;
+    const g = el('div', page, 'guide ' + p);
+    g.style[k ? 'top' : 'left'] = hit.v + 'px';
+  });
+  return best;
+}
+
+function pointerDownItem(e, page, n, o, i) {
+  if (n.querySelector('.content')?.isContentEditable || e.target.isContentEditable) return;
+  closePopovers();
+  document.activeElement?.blur();
+  e.preventDefault();
+  e.stopPropagation();
+  if (painter && i !== selected && e.button === 0) {
+    const src = painter;
+    setPainter(null);
+    checkpoint();
+    applyPainter(o, src);
+    selected = i;
+    save();
+    render();
+    return;
+  }
+  if (i !== selected) {
+    unchoose(page);
+    selected = i;
+    choose(n, o);
+    toolbar();
+    ui.placeBar();
+  }
+  if (e.button !== 0) return;
+  const grip = e.target.dataset?.grip || '', turning = e.target.classList.contains('turn');
+  const start = { x: o.x, y: o.y, w: o.w, h: o.h, rot: o.rot || 0 }, group = withPartner(o);
+  const mid = () => {
+    const f = $('frame').getBoundingClientRect();
+    return [f.left + (start.x + start.w / 2) * scale, f.top + (start.y + start.h / 2) * scale];
+  };
+  const angleAt = (m) => { const [a, b] = mid(); return (Math.atan2(m.clientY - b, m.clientX - a) * 180) / Math.PI; };
+  const from = turning ? angleAt(e) : 0;
+  let moved = false;
+  n.setPointerCapture(e.pointerId);
+  n.onpointermove = (m) => {
+    const dx = (m.clientX - e.clientX) / scale,
+      dy = (m.clientY - e.clientY) / scale;
+    if (!moved) {
+      if (Math.abs(dx) + Math.abs(dy) < 3) return;
+      checkpoint();
+      moved = true;
+      ui.hideBar();
+    }
+    if (turning) {
+      let a = start.rot + angleAt(m) - from;
+      if (m.shiftKey) a = Math.round(a / 15) * 15;
+      else if (Math.abs(a - Math.round(a / 90) * 90) < 2.5) a = Math.round(a / 90) * 90;
+      setRotation(o, Math.round(a));
+    } else if (grip) {
+      const [lx, ly] = toLocal(o, dx, dy);
+      let l = grip.includes('w') ? Math.min(lx, start.w - 15) : 0, r = grip.includes('e') ? Math.max(lx, 15 - start.w) : 0;
+      let t = grip.includes('n') ? Math.min(ly, start.h - 8) : 0, b = grip.includes('s') ? Math.max(ly, 8 - start.h) : 0;
+      // Góc của ảnh giữ tỉ lệ (giữ Shift để kéo tự do); hình khác thì ngược lại
+      if (grip.length === 2 && (o.type === 'image') !== m.shiftKey) {
+        const kw = (start.w + r - l) / start.w, kh = (start.h + b - t) / start.h;
+        const k = Math.max(Math.abs(kw - 1) > Math.abs(kh - 1) ? kw : kh, 15 / start.w, 8 / start.h);
+        const dw = start.w * (k - 1), dh = start.h * (k - 1);
+        if (l || grip.includes('w')) l = -dw; else r = dw;
+        if (t || grip.includes('n')) t = -dh; else b = dh;
+      }
+      moveEdges(o, start, l, t, r, b);
+    } else {
+      let x = start.x + dx, y = start.y + dy;
+      if (m.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) y = start.y; else x = start.x; }
+      const [sx, sy] = m.altKey || o.rot ? (page.querySelectorAll('.guide').forEach((g) => g.remove()), [0, 0]) : snapMove(page, o, x, y);
+      o.x = Math.max(-o.w + 20, Math.min(1260, x + sx));
+      o.y = Math.max(-o.h + 20, Math.min(700, y + sy));
+    }
+    syncPartner(o);
+    for (const it of group) {
+      const at = nodeOf(it), c = at?.querySelector('.content');
+      if (!at) continue;
+      position(at, it);
+      if (turning) at.style.transform = at.dataset.baseTransform = itemTransform(it);
+      if (grip && it.type === 'text') renderText(c, it);
+      if (grip && it.type === 'chart') renderChart(c, it);
+    }
+  };
+  n.onpointerup = n.onpointercancel = () => {
+    n.onpointermove = null;
+    page.querySelectorAll('.guide').forEach((g) => g.remove());
+    if (!moved) return;
+    if (grip) for (const it of group) repaintItem(it);
+    save();
+    thumbs();
+    toolbar();
+    ui.placeBar();
+  };
+}
+
+/** Sửa chữ ngay trên trang */
+function editText(i) {
+  const o = slide().items[i], n = nodeOf(o), c = n?.querySelector('.content');
+  if (!c || c.isContentEditable) return;
+  ui.hideBar();
+  c.style.display = '';
+  c.contentEditable = 'plaintext-only';
+  c.focus();
+  getSelection().selectAllChildren(c);
+  let dirty = false;
+  c.oninput = () => {
+    if (!dirty) checkpoint();
+    dirty = true;
+    o.value = c.innerText;
+    delete o.paragraphs;
+    save();
+    thumbs();
+  };
+  c.onblur = () => {
+    c.contentEditable = 'false';
+    renderText(c, o);
+    ui.placeBar();
+  };
+}
+/** Gõ chữ vào hình như PowerPoint: tạo (hoặc mở) phần chữ nằm khít trong hình */
+function typeInShape(o) {
+  const items = slide().items;
+  let t = partnerOf(o);
+  if (!t) {
+    change(() => {
+      o.pairId ||= 'p' + Math.random().toString(36).slice(2, 10);
+      const th = themeOf(), c = isHex(o.color) ? o.color : parseGrad(o.grad)?.stops[0].color.slice(0, 7) || '#ffffff';
+      const lum = [1, 3, 5].reduce((s, k, j) => s + parseInt(c.slice(k, k + 2), 16) * [0.299, 0.587, 0.114][j], 0);
+      const light = (o.color === 'transparent' && !o.grad) || lum > 165 || (o.opacity ?? 1) < 0.45;
+      t = { ...text('', o.x, o.y, o.w, o.h, 28, light ? th.text : '#ffffff'), align: 'center', anchor: 'ctr', pairId: o.pairId, ...(th.font !== 'Arial' ? { font: th.font } : {}) };
+      items.splice(items.indexOf(o) + 1, 0, t);
+      fixAnimIndex(items.indexOf(t));
+      syncPartner(o);
+    });
+  }
+  selected = items.indexOf(t);
+  fit();
+  toolbar();
+  editText(selected);
+}
+/** Hoạt ảnh gắn theo số thứ tự đối tượng: dời theo khi chèn một đối tượng vào giữa */
+function fixAnimIndex(at) {
+  for (const a of slide().animations || []) if (!a.spid && a.itemIdx >= at) a.itemIdx++;
+}
+
+function paintBackground(page, s) {
+  page.style.backgroundImage = '';
   page.style.backgroundColor = s.bg || '#ffffff';
   if (s.bgImage) {
     page.style.backgroundImage = `url("${s.bgImage}")`;
@@ -572,97 +858,36 @@ function paint(root, s, z, edit = false) {
   } else if (s.bgGrad) {
     page.style.backgroundImage = s.bgGrad;
   }
+}
+
+function paint(root, s, z, edit = false) {
+  root.replaceChildren();
+  const page = el('div', root, 'page');
+  page.style.setProperty('--iz', String(1 / z));
+  paintBackground(page, s);
   page.style.transform = 'scale(' + z + ')';
 
   for (const mo of s.masterItems || []) paintItemNode(page, mo, -1, root.id, false, s);
 
   s.items.forEach((o, i) => {
-    const { n, c } = paintItemNode(page, o, i, root.id, edit, s);
+    const { n } = paintItemNode(page, o, i, root.id, edit, s);
     if (!edit) return;
-    if (i === selected) {
-      n.classList.add('chosen');
-      el('div', n, 'handle');
-    }
-    n.onpointerdown = (e) => {
-      if (c.isContentEditable || e.target.isContentEditable) return;
-      closePopovers();
-      document.activeElement?.blur();
+    if (i === selected) choose(n, o);
+    n.onpointerdown = (e) => pointerDownItem(e, page, n, o, i);
+    n.oncontextmenu = (e) => {
+      if (n.querySelector('.content')?.isContentEditable || e.target.isContentEditable) return;
       e.preventDefault();
       e.stopPropagation();
-      if (painter && i !== selected) {
-        const src = painter;
-        setPainter(null);
-        checkpoint();
-        applyPainter(o, src);
-        selected = i;
-        save();
-        render();
-        return;
-      }
-      if (i !== selected) {
-        page.querySelector('.chosen')?.classList.remove('chosen');
-        page.querySelector('.handle')?.remove();
-        selected = i;
-        n.classList.add('chosen');
-        el('div', n, 'handle');
-        toolbar();
-      }
-      const resize = e.target.classList.contains('handle'),
-        start = { ...o };
-      let moved = false;
-      n.setPointerCapture(e.pointerId);
-      n.onpointermove = (m) => {
-        const dx = (m.clientX - e.clientX) / scale,
-          dy = (m.clientY - e.clientY) / scale;
-        if (!moved) {
-          if (Math.abs(dx) + Math.abs(dy) < 3) return;
-          checkpoint();
-          moved = true;
-        }
-        if (resize) {
-          o.w = Math.max(15, start.w + dx);
-          o.h = Math.max(8, start.h + dy);
-        } else {
-          o.x = Math.max(-o.w + 20, Math.min(1260, start.x + dx));
-          o.y = Math.max(-o.h + 20, Math.min(700, start.y + dy));
-        }
-        position(n, o);
-        if (resize && o.type === 'text') renderText(c, o);
-        if (resize && o.type === 'chart') renderChart(c, o);
-      };
-      n.onpointerup = n.onpointercancel = () => {
-        n.onpointermove = null;
-        if (moved) {
-          save();
-          thumbs();
-        }
-      };
+      ui.objectMenu(e.clientX, e.clientY);
     };
-    if (o.type === 'chart') n.ondblclick = () => chartDialog(o);
-    // Con trỏ đang bị "bắt" bởi khung đối tượng nên e.target là khung: tìm ô theo toạ độ
-    if (o.type === 'table') n.ondblclick = (e) => editTableCell(o, document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.tagName === 'TD' && n.contains(x)));
-    if (o.type === 'text') {
-      n.ondblclick = () => {
-        if (c.isContentEditable) return;
-        c.style.display = '';
-        c.contentEditable = 'plaintext-only';
-        c.focus();
-        getSelection().selectAllChildren(c);
-        let dirty = false;
-        c.oninput = () => {
-          if (!dirty) checkpoint();
-          dirty = true;
-          o.value = c.innerText;
-          delete o.paragraphs;
-          save();
-          thumbs();
-        };
-        c.onblur = () => {
-          c.contentEditable = 'false';
-          renderText(c, o);
-        };
-      };
-    }
+    n.ondblclick = (e) => {
+      if (o.type === 'chart') chartDialog(o);
+      // Con trỏ đang bị "bắt" bởi khung đối tượng nên e.target là khung: tìm ô theo toạ độ
+      else if (o.type === 'table') editTableCell(o, document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.tagName === 'TD' && n.contains(x)));
+      else if (o.type === 'text') editText(i);
+      else if (o.type === 'image') { tab = FORMAT_TAB; toolbar(); }
+      else if (o.type !== 'line') typeInShape(o);
+    };
   });
   if (edit) {
     if (showGrid) el('div', page, 'grid-overlay');
@@ -674,6 +899,12 @@ function paint(root, s, z, edit = false) {
         render();
       }
     };
+    page.oncontextmenu = (e) => {
+      if (e.target !== page) return;
+      e.preventDefault();
+      ui.pageMenu(e.clientX, e.clientY);
+    };
+    queueMicrotask(() => ui.placeBar());
   }
   return page;
 }
@@ -692,10 +923,10 @@ function askModal(title, initial, onConfirm) {
   inp.style.marginBottom = '8px';
   const row = el('div', pop, 'sl-pop-row');
   const cancel = el('button', row, 'sl-pop-btn');
-  cancel.textContent = 'Hủy';
+  cancel.textContent = say('Hủy');
   cancel.onclick = closePopovers;
   const ok = el('button', row, 'sl-pop-btn on');
-  ok.textContent = 'Lưu';
+  ok.textContent = say('Lưu');
   ok.onclick = () => {
     const val = inp.value.trim();
     closePopovers();
@@ -813,7 +1044,7 @@ function openSlideCtxMenu(e, si) {
 
   const menu = el('div', document.body, 'sl-ctx');
   const search = el('input', menu, 'sl-ctx-search');
-  search.placeholder = 'Tìm kiếm trong menu...';
+  search.placeholder = say('Tìm kiếm trong menu...');
   search.onclick = (ev) => ev.stopPropagation();
 
   const items = [];
@@ -839,7 +1070,7 @@ function openSlideCtxMenu(e, si) {
   };
   const addSep = () => el('div', menu, 'sl-ctx-sep');
 
-  addItem('✂', 'Cắt', 'Ctrl+X', () => {
+  addItem('✂', say('Cắt'), 'Ctrl+X', () => {
     slideClip = structuredClone(deck.slides[si]);
     change(() => {
       deck.slides.splice(si, 1);
@@ -848,15 +1079,15 @@ function openSlideCtxMenu(e, si) {
       selected = -1;
     });
   });
-  addItem('⧉', 'Sao chép', 'Ctrl+C', () => {
+  addItem('⧉', say('Sao chép'), 'Ctrl+C', () => {
     slideClip = structuredClone(deck.slides[si]);
   });
 
   const pasteRow = el('div', menu, 'sl-ctx-paste');
-  el('span', pasteRow).textContent = 'Tùy chọn dán:';
+  el('span', pasteRow).textContent = say('Tùy chọn dán:');
   const pKeep = el('button', pasteRow);
-  pKeep.textContent = 'Giữ';
-  pKeep.title = 'Dán giữ nguyên định dạng';
+  pKeep.textContent = say('Giữ');
+  pKeep.title = say('Dán giữ nguyên định dạng');
   pKeep.disabled = !slideClip;
   pKeep.onclick = () => {
     if (!slideClip) return;
@@ -866,8 +1097,8 @@ function openSlideCtxMenu(e, si) {
     insert(copy);
   };
   const pImg = el('button', pasteRow);
-  pImg.textContent = 'Ảnh';
-  pImg.title = 'Dán trang dưới dạng ảnh';
+  pImg.textContent = say('Ảnh');
+  pImg.title = say('Dán trang dưới dạng ảnh');
   pImg.disabled = !slideClip;
   pImg.onclick = async () => {
     if (!slideClip) return;
@@ -879,13 +1110,13 @@ function openSlideCtxMenu(e, si) {
   };
   addSep();
 
-  addItem('＋', 'Trang mới', 'Ctrl+M', () => insert(layout(1)));
-  addItem('❐', 'Nhân đôi trang', 'Ctrl+D', () => {
+  addItem('＋', say('Trang mới'), 'Ctrl+M', () => insert(layout(1)));
+  addItem('❐', say('Nhân đôi trang'), 'Ctrl+D', () => {
     const copy = structuredClone(deck.slides[si]);
     delete copy.path;
     insert(copy);
   });
-  addItem('🗑', 'Xóa trang', 'Del', () => {
+  addItem('🗑', say('Xóa trang'), 'Del', () => {
     change(() => {
       deck.slides.splice(si, 1);
       if (!deck.slides.length) deck.slides.push(layout(2));
@@ -895,8 +1126,8 @@ function openSlideCtxMenu(e, si) {
   });
 
   const curSlide = deck.slides[si];
-  addItem('▤', curSlide.section ? 'Đổi tên phần...' : 'Thêm phần...', '', () => {
-    askModal(curSlide.section ? 'Đổi tên phần (để trống để xóa)' : 'Tên phần mới', curSlide.section || 'Phần mới', (val) => {
+  addItem('▤', curSlide.section ? say('Đổi tên phần...') : say('Thêm phần...'), '', () => {
+    askModal(curSlide.section ? say('Đổi tên phần (để trống để xóa)') : say('Tên phần mới'), curSlide.section || say('Phần mới'), (val) => {
       change(() => {
         if (val) curSlide.section = val;
         else delete curSlide.section;
@@ -908,9 +1139,9 @@ function openSlideCtxMenu(e, si) {
   const layWrap = el('div', menu, 'sl-sub-wrap');
   const layBtn = el('button', layWrap, 'sl-ctx-item');
   el('span', layBtn, 'sl-ctx-ico').textContent = '⊞';
-  el('span', layBtn).textContent = 'Bố cục';
+  el('span', layBtn).textContent = say('Bố cục');
   el('span', layBtn, 'sl-ctx-key').textContent = '▸';
-  layBtn.dataset.label = 'bố cục layout';
+  layBtn.dataset.label = say('bố cục layout');
   items.push(layWrap);
 
   const sub = el('div', layWrap, 'sl-ctx-sub');
@@ -932,15 +1163,15 @@ function openSlideCtxMenu(e, si) {
   };
   layWrap.onmouseleave = () => { sub.style.display = 'none'; };
 
-  addItem('↺', 'Đặt lại trang', '', () => applyLayoutToSlide(si, curSlide.layoutKind ?? 1));
-  addItem('🎨', 'Định dạng nền...', '', () => { tab = 3; render(); });
+  addItem('↺', say('Đặt lại trang'), '', () => applyLayoutToSlide(si, curSlide.layoutKind ?? 1));
+  addItem('🎨', say('Định dạng nền...'), '', () => { tab = 3; render(); });
   addSep();
 
-  addItem(curSlide.hidden ? '👁' : '🚫', curSlide.hidden ? 'Hiện trang' : 'Ẩn trang', '', () => {
+  addItem(curSlide.hidden ? '👁' : '🚫', curSlide.hidden ? say('Hiện trang') : say('Ẩn trang'), '', () => {
     change(() => { curSlide.hidden = !curSlide.hidden; });
   });
-  addItem('💬', curSlide.comment ? 'Sửa nhận xét...' : 'Nhận xét mới...', '', () => {
-    askModal('Nhận xét trang chiếu (để trống để xóa)', curSlide.comment || '', (val) => {
+  addItem('💬', curSlide.comment ? say('Sửa nhận xét...') : say('Nhận xét mới...'), '', () => {
+    askModal(say('Nhận xét trang chiếu (để trống để xóa)'), curSlide.comment || '', (val) => {
       change(() => {
         if (val) curSlide.comment = val;
         else delete curSlide.comment;
@@ -969,10 +1200,10 @@ function thumbs() {
     if (s.section) {
       const sec = el('div', list, 'sec-hdr');
       el('span', sec).textContent = '▾ ' + s.section;
-      sec.title = 'Nhấp để đổi tên / xóa phần';
+      sec.title = say('Nhấp để đổi tên / xóa phần');
       sec.onclick = (ev) => {
         ev.stopPropagation();
-        askModal('Đổi tên phần (để trống để xóa)', s.section, (val) => {
+        askModal(say('Đổi tên phần (để trống để xóa)'), s.section, (val) => {
           change(() => {
             if (val) s.section = val;
             else delete s.section;
@@ -988,7 +1219,7 @@ function thumbs() {
     if (s.transition?.type || s.animations?.length) {
       const star = el('span', numCol, 'thumb-anim');
       star.textContent = '★';
-      star.title = 'Có chuyển trang / hoạt ảnh';
+      star.title = say('Có chuyển trang / hoạt ảnh');
     }
 
     const box = el('div', row, i === index ? 'current' : '');
@@ -1035,11 +1266,11 @@ function fit() {
   d.querySelector('.slide-cmt-badge')?.remove();
   if (slide().comment) {
     const b = el('div', d, 'slide-cmt-badge');
-    b.title = 'Nhấp để sửa nhận xét';
+    b.title = say('Nhấp để sửa nhận xét');
     b.innerHTML = '💬 ';
     el('span', b).textContent = slide().comment;
     b.onclick = () => {
-      askModal('Nhận xét trang chiếu (để trống để xóa)', slide().comment, (val) => {
+      askModal(say('Nhận xét trang chiếu (để trống để xóa)'), slide().comment, (val) => {
         change(() => {
           if (val) slide().comment = val;
           else delete slide().comment;
@@ -1053,14 +1284,13 @@ function fit() {
 function render() {
   $('title').value = deck.name;
   $('notes').value = slide().notes || '';
-  $('count').textContent = 'Trang ' + (index + 1) + ' / ' + deck.slides.length + (slide().hidden ? ' · Đã ẩn' : '');
+  $('count').textContent = say('Trang {a} / {b}', { a: index + 1, b: deck.slides.length }) + (slide().hidden ? ' · ' + say('Đã ẩn') : '');
   thumbs();
   fit();
   toolbar();
 }
 
 const icons = {
-  Tệp: ['M3 6h18M3 12h18M3 18h18', 'white'],
   'Bài mới': ['M5 3h10l4 4v14H5zM14 3v5h5M9 14h6M12 11v6', '#3874ce'],
   'Mở tệp': ['M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z', '#d18a14'],
   'Lưu PPTX': ['M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8', '#346fd3'],
@@ -1114,6 +1344,21 @@ Object.assign(icons, {
   '▲ Sớm hơn': ['M12 19V6m-6 6 6-6 6 6', '#15803d'],
   '▼ Muộn hơn': ['M12 5v13m-6-6 6 6 6-6', '#b45309'],
 });
+Object.assign(icons, {
+  'Tô màu': ['M4 13 12 5l7 7-7 7zM9 2l3 3M19 15c2 3 2 5 0 5s-2-2 0-5', '#2563eb'],
+  'Màu chữ': ['M6 16 12 3l6 13M8.4 11h7.2M4 21h16', '#db2777'],
+  Viền: ['M4 4h16v16H4zM8 8h8v8H8z', '#475569'],
+  'Làm mờ': ['M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18M15 5v14M18 7.5v9', '#7c3aed'],
+  'Hiệu ứng': ['M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4M5 17v4M3 19h4', '#d97706'],
+  'Đổi hình': ['M3 13h8v8H3zM17 3l4.5 8h-9zM6 9a5 5 0 0 1 5-5M18 14a5 5 0 0 1-4 6M9 2l2 2-2 2M16 22l-2-2 2-2', '#1b8976'],
+  'Kiểu mẫu': ['M3 4h7v7H3zM14 4h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', '#db572a'],
+  'Chỉnh sáng': ['M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2', '#ca8a04'],
+  'Màu ảnh': ['M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5M12 4v16', '#0891b2'],
+  'Cắt ảnh': ['M7 2v15h15M2 7h15v15', '#475569'],
+  'Đổi ảnh': ['M3 5h12v10H3zM3 13l4-4 3 3 2-2 3 3M9 19h9a3 3 0 0 0 3-3v-5M18 13l3-3 3 3', '#159073'],
+  'Đặt lại ảnh': ['M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5', '#64748b'],
+  'Thanh nút nhanh': ['M3 9h18v6H3zM7 12h.01M12 12h.01M17 12h.01', '#346dca'],
+});
 // Chuyển trang (transitions) & Hoạt ảnh (animations) effect buttons
 Object.assign(icons, {
   Không: ['M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M5.6 5.6l12.8 12.8', '#64748b'],
@@ -1136,6 +1381,7 @@ icons['Xóa'] = icons['Xóa trang'];
 icons['Xuất PowerPoint'] = icons['Lưu PPTX'];
 icons['▷ Từ đầu (F5)'] = [icons['Trình chiếu'][0], '#d64c27'];
 icons['▷ Từ trang này'] = [icons['Trình chiếu'][0], '#137f66'];
+icons['Con trỏ laser'] = ['M3 21 13 11M17 3v3M17 12v-1M21 7h-1M13 7h1M20 4l-1.5 1.5M20 10l-1.5-1.5M14 4l1.5 1.5M17 7h.01', '#dc2626'];
 icons['Áp dụng tất cả'] = ['M4 7h12v12H4zM8 3h12v12', '#2563eb'];
 icons['Xóa hiệu ứng'] = icons['Xóa trang'];
 
@@ -1156,16 +1402,13 @@ function decorate(b, label, large) {
   path.setAttribute('d', icon[0]);
   svg.append(path);
   if (['Trái', 'Giữa', 'Phải', 'Đều hai bên', '• Danh sách', 'Đánh số'].includes(label)) {
-    b.title = label;
-    b.setAttribute('aria-label', label);
+    b.title = say(label);
+    b.setAttribute('aria-label', b.title);
     b.classList.add('align');
     b.textContent = '';
   } else {
     if (large) b.classList.add('action');
-    b.textContent = label
-      .replace(/^(＋ |▷ |▭ |◯ |T |▲ |▼ )/, '')
-      .replace('↶', 'Hoàn tác')
-      .replace('↷', 'Làm lại');
+    b.textContent = { '↶': say('Hoàn tác'), '↷': say('Làm lại') }[label] ?? say(label.replace(/^(＋ |▷ |▭ |◯ |T |▲ |▼ )/, ''));
   }
   b.prepend(svg);
 }
@@ -1187,18 +1430,22 @@ for (const nav of [$('tools'), $('tabs')]) {
 
 function button(label, fn, parent = $('tools'), active = false) {
   const b = el('button', parent, active ? 'active' : '');
-  b.textContent = label;
-  if (parent === $('tools') || label === 'Tệp') decorate(b, label, parent === $('tools'));
-  if (label === '↶') { b.setAttribute('aria-label', 'Hoàn tác'); b.disabled = !undo.length; }
-  if (label === '↷') { b.setAttribute('aria-label', 'Làm lại'); b.disabled = !redo.length; }
+  b.textContent = say(label);
+  if (parent === $('tools')) decorate(b, label, true);
+  if (label === '↶') { b.setAttribute('aria-label', say('Hoàn tác')); b.disabled = !undo.length; }
+  if (label === '↷') { b.setAttribute('aria-label', say('Làm lại')); b.disabled = !redo.length; }
   b.onclick = fn;
   return b;
 }
 
-const SWATCHES = [
-  '#104b40', '#1b8976', '#2563eb', '#dc2626', '#ea580c', '#eab308',
-  '#ffffff', '#f1f5f9', '#dcfce7', '#ffedd5', '#dbeafe', '#1e293b',
-];
+/** Nút có biểu tượng, dùng được ở mọi thanh nút (button() chỉ vẽ biểu tượng trên thanh công cụ chính) */
+function iconButton(label, fn, parent, large) {
+  const b = el('button', parent);
+  b.textContent = say(label);
+  decorate(b, label, large);
+  b.onclick = fn;
+  return b;
+}
 
 function openAnchorPopover(anchorEl, buildFn) {
   closePopovers();
@@ -1212,139 +1459,15 @@ function openAnchorPopover(anchorEl, buildFn) {
 }
 
 function addDrawingColumn(t, o) {
-  const col = el('div', t, 'sl-col');
-  const fillBtn = el('button', col);
-  fillBtn.textContent = '🎨 Tô màu hình ▾';
-  fillBtn.disabled = !o || o.type === 'image' || o.type === 'line';
-  fillBtn.onclick = (e) => {
-    e.stopPropagation();
-    openAnchorPopover(fillBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Màu nền hình';
-      const grid = el('div', pop, 'sl-swatches');
-      for (const hex of SWATCHES) {
-        const sw = el('button', grid, 'sl-swatch');
-        sw.style.background = hex;
-        sw.onclick = () => {
-          closePopovers();
-          change(() => {
-            if (o.type === 'text') o.fillColor = hex;
-            else { o.color = hex; delete o.grad; }
-          });
-        };
-      }
-      const row = el('div', pop, 'sl-pop-row');
-      const none = el('button', row, 'sl-pop-btn');
-      none.textContent = 'Không tô màu';
-      none.onclick = () => {
-        closePopovers();
-        change(() => {
-          if (o.type === 'text') delete o.fillColor;
-          else { o.color = 'transparent'; delete o.grad; }
-        });
-      };
-      const pick = el('input', row);
-      pick.type = 'color';
-      pick.value = /^#[0-9a-f]{6}$/i.test(o.fillColor || o.color || '') ? (o.fillColor || o.color) : '#1b8976';
-      pick.onchange = () => {
-        closePopovers();
-        change(() => {
-          if (o.type === 'text') o.fillColor = pick.value;
-          else { o.color = pick.value; delete o.grad; }
-        });
-      };
-    });
-  };
-
-  const lineBtn = el('button', col);
-  lineBtn.textContent = '✎ Viền hình ▾';
-  lineBtn.disabled = !o;
-  lineBtn.onclick = (e) => {
-    e.stopPropagation();
-    openAnchorPopover(lineBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Màu viền';
-      const grid = el('div', pop, 'sl-swatches');
-      for (const hex of SWATCHES) {
-        const sw = el('button', grid, 'sl-swatch');
-        sw.style.background = hex;
-        sw.onclick = () => {
-          closePopovers();
-          change(() => { o.strokeColor = hex; if (!o.strokeWidth) o.strokeWidth = 2; });
-        };
-      }
-      el('div', pop, 'sl-pop-h').textContent = 'Độ dày & kiểu viền';
-      const wRow = el('div', pop, 'sl-pop-row');
-      for (const w of [1, 2, 3, 5]) {
-        const wb = el('button', wRow, 'sl-pop-btn' + (o.strokeWidth === w ? ' on' : ''));
-        wb.textContent = w + 'px';
-        wb.onclick = () => {
-          closePopovers();
-          change(() => {
-            if (!o.strokeColor) o.strokeColor = '#1e293b';
-            o.strokeWidth = w;
-          });
-        };
-      }
-      const dRow = el('div', pop, 'sl-pop-row');
-      for (const [k, lb] of [['solid', 'Liền'], ['dashed', 'Đứt'], ['dotted', 'Chấm']]) {
-        const db = el('button', dRow, 'sl-pop-btn' + ((o.strokeDash || 'solid') === k ? ' on' : ''));
-        db.textContent = lb;
-        db.onclick = () => {
-          closePopovers();
-          change(() => {
-            if (!o.strokeColor) o.strokeColor = '#1e293b';
-            o.strokeDash = k;
-          });
-        };
-      }
-      if (o.type !== 'line') {
-        const r2 = el('div', pop, 'sl-pop-row');
-        const noLn = el('button', r2, 'sl-pop-btn');
-        noLn.textContent = 'Không viền';
-        noLn.onclick = () => {
-          closePopovers();
-          change(() => { delete o.strokeColor; delete o.strokeWidth; delete o.strokeDash; });
-        };
-      }
-    });
-  };
-
-  const effBtn = el('button', col);
-  effBtn.textContent = '✦ Hiệu ứng hình ▾';
-  effBtn.disabled = !o || o.type === 'line';
-  effBtn.onclick = (e) => {
-    e.stopPropagation();
-    openAnchorPopover(effBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Đổ bóng';
-      const sRow = el('div', pop, 'sl-pop-row');
-      for (const [k, lb] of [['', 'Không'], ['soft', 'Nhẹ'], ['strong', 'Đậm']]) {
-        const sb = el('button', sRow, 'sl-pop-btn' + ((o.shadow || '') === k ? ' on' : ''));
-        sb.textContent = lb;
-        sb.onclick = () => {
-          closePopovers();
-          change(() => { if (k) o.shadow = k; else delete o.shadow; });
-        };
-      }
-      el('div', pop, 'sl-pop-h').textContent = 'Phát sáng & bo góc';
-      const gRow = el('div', pop, 'sl-pop-row');
-      for (const [c, lb] of [['', 'Tắt sáng'], ['#38bdf8', 'Xanh'], ['#f59e0b', 'Vàng']]) {
-        const gb = el('button', gRow, 'sl-pop-btn' + ((o.glow || '') === c ? ' on' : ''));
-        gb.textContent = lb;
-        gb.onclick = () => {
-          closePopovers();
-          change(() => { if (c) o.glow = c; else delete o.glow; });
-        };
-      }
-      const rRow = el('div', pop, 'sl-pop-row');
-      for (const [rad, lb] of [[0, 'Vuông'], [14, 'Bo góc'], [28, 'Bo lớn']]) {
-        const rb = el('button', rRow, 'sl-pop-btn' + ((o.radius || 0) === rad ? ' on' : ''));
-        rb.textContent = lb;
-        rb.onclick = () => {
-          closePopovers();
-          change(() => { if (rad) o.radius = rad; else delete o.radius; });
-        };
-      }
-    });
-  };
+  const cols = [el('div', t, 'sl-col'), el('div', t, 'sl-col')], ids = o ? ui.menusFor(o, true) : ['fill', 'line', 'fade', 'effects'];
+  ids.slice(0, 6).forEach((id, k) => {
+    if (o) ui.menuButton(cols[k < 3 ? 0 : 1], id, o, false);
+    else {
+      const b = iconButton({ fill: 'Tô màu', line: 'Viền', fade: 'Làm mờ', effects: 'Hiệu ứng' }[id], () => {}, cols[k < 2 ? 0 : 1], false);
+      b.disabled = true;
+      b.title = say('Chọn một hình, ảnh hoặc hộp chữ trước');
+    }
+  });
 }
 
 function normAngle(deg) {
@@ -1363,15 +1486,15 @@ function addArrangeColumn(t, o) {
   const isText = o?.type === 'text';
 
   const rotBtn = el('button', col);
-  rotBtn.textContent = '⟳ Xoay & lật ▾';
-  rotBtn.title = 'Xoay, lật và chỉnh góc của hộp chữ, hình, ảnh';
+  rotBtn.textContent = say('⟳ Xoay & lật ▾');
+  rotBtn.title = say('Xoay, lật và chỉnh góc của hộp chữ, hình, ảnh');
   rotBtn.disabled = !o;
   rotBtn.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(rotBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Xoay';
+      el('div', pop, 'sl-pop-h').textContent = say('Xoay');
       const rRow = el('div', pop, 'sl-pop-row');
-      for (const [lb, d] of [['⟳ Phải 90°', 90], ['⟲ Trái 90°', -90], ['↻ 180°', 180]]) {
+      for (const [lb, d] of [[say('⟳ Phải 90°'), 90], [say('⟲ Trái 90°'), -90], ['↻ 180°', 180]]) {
         const b = el('button', rRow, 'sl-pop-btn');
         b.textContent = lb;
         b.onclick = () => {
@@ -1380,26 +1503,26 @@ function addArrangeColumn(t, o) {
         };
       }
 
-      el('div', pop, 'sl-pop-h').textContent = 'Lật';
+      el('div', pop, 'sl-pop-h').textContent = say('Lật');
       const fRow = el('div', pop, 'sl-pop-row');
       const fh = el('button', fRow, 'sl-pop-btn' + (o.flipH && !isText ? ' on' : ''));
-      fh.textContent = '⇋ Lật ngang';
+      fh.textContent = say('⇋ Lật ngang');
       if (isText) {
         fh.disabled = true;
-        fh.title = 'Chữ không bị lật gương (giống PowerPoint). Dùng Xoay hoặc Lật dọc.';
+        fh.title = say('Chữ không bị lật gương (giống PowerPoint). Dùng Xoay hoặc Lật dọc.');
       }
       fh.onclick = () => {
         closePopovers();
         change(() => { if (o.flipH) delete o.flipH; else o.flipH = true; });
       };
       const fv = el('button', fRow, 'sl-pop-btn' + (o.flipV ? ' on' : ''));
-      fv.textContent = '⇅ Lật dọc';
+      fv.textContent = say('⇅ Lật dọc');
       fv.onclick = () => {
         closePopovers();
         change(() => { if (o.flipV) delete o.flipV; else o.flipV = true; });
       };
 
-      el('div', pop, 'sl-pop-h').textContent = 'Góc xoay (độ)';
+      el('div', pop, 'sl-pop-h').textContent = say('Góc xoay (độ)');
       const aRow = el('div', pop, 'sl-pop-row');
       const angle = el('input', aRow);
       angle.type = 'number';
@@ -1408,9 +1531,9 @@ function addArrangeColumn(t, o) {
       angle.step = '1';
       angle.value = String(o.rot || 0);
       angle.style.width = '72px';
-      angle.setAttribute('aria-label', 'Góc xoay (độ)');
+      angle.setAttribute('aria-label', say('Góc xoay (độ)'));
       const apply = el('button', aRow, 'sl-pop-btn');
-      apply.textContent = 'Áp dụng';
+      apply.textContent = say('Áp dụng');
       const applyAngle = () => {
         const v = Number(angle.value);
         if (!Number.isFinite(v)) return;
@@ -1422,7 +1545,7 @@ function addArrangeColumn(t, o) {
 
       const xRow = el('div', pop, 'sl-pop-row');
       const reset = el('button', xRow, 'sl-pop-btn');
-      reset.textContent = 'Bỏ xoay & lật';
+      reset.textContent = say('Bỏ xoay & lật');
       reset.disabled = !o.rot && !o.flipH && !o.flipV;
       reset.onclick = () => {
         closePopovers();
@@ -1432,21 +1555,21 @@ function addArrangeColumn(t, o) {
   };
 
   const ordBtn = el('button', col);
-  ordBtn.textContent = '⊞ Căn & thứ tự ▾';
-  ordBtn.title = 'Căn đối tượng theo trang và đổi thứ tự lớp';
+  ordBtn.textContent = say('⊞ Căn & thứ tự ▾');
+  ordBtn.title = say('Căn đối tượng theo trang và đổi thứ tự lớp');
   ordBtn.disabled = !o;
   ordBtn.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(ordBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Thứ tự lớp';
+      el('div', pop, 'sl-pop-h').textContent = say('Thứ tự lớp');
       const r1 = el('div', pop, 'sl-pop-row');
-      for (const [lb, mode] of [['Lên một lớp', 'forward'], ['Xuống một lớp', 'backward'], ['Trên cùng', 'front'], ['Dưới cùng', 'back']]) {
+      for (const [lb, mode] of [[say('Lên một lớp'), 'forward'], [say('Xuống một lớp'), 'backward'], [say('Trên cùng'), 'front'], [say('Dưới cùng'), 'back']]) {
         const b = el('button', r1, 'sl-pop-btn');
         b.textContent = lb;
         b.onclick = () => reorderItem(mode);
       }
-      el('div', pop, 'sl-pop-h').textContent = 'Căn theo trang';
-      for (const group of [[['⇤ Trái', 'left'], ['↔ Giữa ngang', 'center'], ['⇥ Phải', 'right']], [['⤒ Trên', 'top'], ['↕ Giữa dọc', 'middle'], ['⤓ Dưới', 'bottom']]]) {
+      el('div', pop, 'sl-pop-h').textContent = say('Căn theo trang');
+      for (const group of [[[say('⇤ Trái'), 'left'], [say('↔ Giữa ngang'), 'center'], [say('⇥ Phải'), 'right']], [[say('⤒ Trên'), 'top'], [say('↕ Giữa dọc'), 'middle'], [say('⤓ Dưới'), 'bottom']]]) {
         const r = el('div', pop, 'sl-pop-row');
         for (const [lb, how] of group) {
           const b = el('button', r, 'sl-pop-btn');
@@ -1459,10 +1582,10 @@ function addArrangeColumn(t, o) {
 
   const quick = el('div', col, 'sl-pop-row');
   for (const [lb, title, fn] of [
-    ['⟲', 'Xoay trái 90°', () => setRotation(o, (o.rot || 0) - 90)],
-    ['⟳', 'Xoay phải 90°', () => setRotation(o, (o.rot || 0) + 90)],
-    ['⇋', 'Lật ngang', () => { if (o.flipH) delete o.flipH; else o.flipH = true; }],
-    ['⇅', 'Lật dọc', () => { if (o.flipV) delete o.flipV; else o.flipV = true; }],
+    ['⟲', say('Xoay trái 90°'), () => setRotation(o, (o.rot || 0) - 90)],
+    ['⟳', say('Xoay phải 90°'), () => setRotation(o, (o.rot || 0) + 90)],
+    ['⇋', say('Lật ngang'), () => { if (o.flipH) delete o.flipH; else o.flipH = true; }],
+    ['⇅', say('Lật dọc'), () => { if (o.flipV) delete o.flipV; else o.flipV = true; }],
   ]) {
     const b = el('button', quick);
     b.textContent = lb;
@@ -1505,11 +1628,11 @@ function shapeIcon(def, size = 22) {
 
 function shapesButton(t) {
   const b = button('Hình dạng', () => {}, t);
-  b.title = 'Thư viện hình: tam giác, mũi tên, ngôi sao, khung chú thích…';
+  b.title = say('Thư viện hình: tam giác, mũi tên, ngôi sao, khung chú thích…');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Chọn hình để chèn vào trang';
+      el('div', pop, 'sl-pop-h').textContent = say('Chọn hình để chèn vào trang');
       const grid = el('div', pop, 'sl-shape-grid');
       for (const def of SHAPES) {
         const sb = el('button', grid);
@@ -1524,18 +1647,18 @@ function shapesButton(t) {
 }
 
 function reorderItem(mode) {
-  const items = slide().items, o = item();
+  const o = item();
   if (!o) return;
   change(() => {
-    const before = [...items], i = selected;
-    items.splice(i, 1);
-    const j = mode === 'front' ? items.length : mode === 'back' ? 0 : mode === 'forward' ? Math.min(items.length, i + 1) : Math.max(0, i - 1);
-    items.splice(j, 0, o);
-    selected = j;
-    // Hoạt ảnh gắn theo vị trí đối tượng: đổi theo vị trí mới
-    for (const a of slide().animations || []) {
-      if (!a.spid && a.itemIdx != null && before[a.itemIdx]) a.itemIdx = items.indexOf(before[a.itemIdx]);
-    }
+    const before = [...slide().items], mine = before.filter((x) => withPartner(o).includes(x)), rest = before.filter((x) => !mine.includes(x));
+    const at = rest.filter((x) => before.indexOf(x) < before.indexOf(mine[0])).length;
+    // Nhảy qua cả hình lẫn chữ của đối tượng kế bên
+    const step = (x, y) => (x && y && samePair(x, y) ? 2 : 1);
+    const j = mode === 'front' ? rest.length : mode === 'back' ? 0 : mode === 'forward' ? Math.min(rest.length, at + step(rest[at], rest[at + 1])) : Math.max(0, at - step(rest[at - 1], rest[at - 2]));
+    rest.splice(j, 0, ...mine);
+    slide().items = rest;
+    selected = rest.indexOf(o);
+    moveAnims(before, rest);
   });
 }
 
@@ -1598,9 +1721,9 @@ function setLineSpacing(o, v) {
 
 function editLink(o) {
   if (!o) return;
-  askModal('Liên kết web hoặc email (để trống để gỡ)', o.link || '', (val) => {
+  askModal(say('Liên kết web hoặc email (để trống để gỡ)'), o.link || '', (val) => {
     const url = normalizeLink(val);
-    if (val && !url) { alert('Liên kết không hợp lệ. Chỉ nhận địa chỉ web (http, https), email hoặc số điện thoại (tel:).'); return; }
+    if (val && !url) { alert(say('Liên kết không hợp lệ. Chỉ nhận địa chỉ web (http, https), email hoặc số điện thoại (tel:).')); return; }
     change(() => { if (url) o.link = url; else delete o.link; });
   });
 }
@@ -1621,11 +1744,11 @@ function insertSymbol(ch) {
 }
 
 function symbolButton(b) {
-  b.title = 'Chèn ký hiệu vào cuối hộp chữ đang chọn (hoặc tạo hộp chữ mới)';
+  b.title = say('Chèn ký hiệu vào cuối hộp chữ đang chọn (hoặc tạo hộp chữ mới)');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Ký hiệu';
+      el('div', pop, 'sl-pop-h').textContent = say('Ký hiệu');
       const grid = el('div', pop, 'sl-sym-grid');
       for (const ch of SYMBOLS) {
         const sb = el('button', grid);
@@ -1638,30 +1761,29 @@ function symbolButton(b) {
 }
 
 const PAINT_TEXT = ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'align', 'line', 'anchor', 'fillColor', 'art'];
-const PAINT_BOX = ['strokeColor', 'strokeWidth', 'strokeDash', 'shadow', 'glow', 'opacity'];
+const PAINT_BOX = ['strokeColor', 'strokeWidth', 'strokeDash', 'strokeOpacity', 'shadow', 'glow', 'glowSize', 'soft', 'reflect', 'opacity'];
 const PAINT_SHAPE = ['color', 'grad', 'radius'];
+const PAINT_IMAGE = ['bright', 'contrast', 'recolor', 'radius'];
 const paintKind = (o) => (o.type === 'text' ? 'text' : o.type === 'image' ? 'image' : o.type === 'line' ? 'line' : o.type === 'chart' || o.type === 'table' ? o.type : 'shape');
 
 function setPainter(o) {
-  painter = o ? { kind: paintKind(o), style: structuredClone(Object.fromEntries([...PAINT_TEXT, ...PAINT_BOX, ...PAINT_SHAPE].map((k) => [k, o[k]]))) } : null;
+  const style = (x) => x && { kind: paintKind(x), style: structuredClone(Object.fromEntries([...PAINT_TEXT, ...PAINT_BOX, ...PAINT_SHAPE, ...PAINT_IMAGE].map((k) => [k, x[k]]))) };
+  painter = o ? { box: style(boxOf(o)), text: style(textOf(o)) } : null;
   document.body.classList.toggle('painting', !!painter);
 }
 
 function applyPainter(o, src) {
-  const kind = paintKind(o);
-  const keys = [...PAINT_BOX, ...(src.kind === 'text' && kind === 'text' ? PAINT_TEXT : []), ...(src.kind === 'shape' && kind === 'shape' ? PAINT_SHAPE : [])];
-  for (const k of keys) {
-    if (src.style[k] === undefined) delete o[k];
-    else o[k] = src.style[k];
-  }
-  if (kind === 'text' && src.kind === 'text') {
-    for (const para of o.paragraphs || []) {
-      para.align = o.align || 'left';
-      if (o.line) para.line = o.line; else delete para.line;
-      for (const r of para.runs) for (const k of ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color']) {
-        if (src.style[k] === undefined) delete r[k];
-        else r[k] = src.style[k];
-      }
+  const box = boxOf(o), t = textOf(o), kind = paintKind(box);
+  const put = (x, from, keys) => { for (const k of keys) if (from.style[k] === undefined) delete x[k]; else x[k] = structuredClone(from.style[k]); };
+  put(box, src.box, [...PAINT_BOX, ...(src.box.kind !== kind ? [] : kind === 'shape' ? PAINT_SHAPE : kind === 'image' ? PAINT_IMAGE : [])]);
+  if (!t || !src.text) return;
+  put(t, src.text, t === box && src.text.kind === src.box.kind ? PAINT_TEXT : PAINT_TEXT.filter((k) => k !== 'fillColor'));
+  for (const para of t.paragraphs || []) {
+    para.align = t.align || 'left';
+    if (t.line) para.line = t.line; else delete para.line;
+    for (const r of para.runs) for (const k of ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color']) {
+      if (src.text.style[k] === undefined) delete r[k];
+      else r[k] = src.text.style[k];
     }
   }
 }
@@ -1669,28 +1791,28 @@ function applyPainter(o, src) {
 function addTextColumn(t, o) {
   const col = el('div', t, 'sl-col');
   const styleBtn = el('button', col);
-  styleBtn.textContent = 'Aa Kiểu chữ ▾';
-  styleBtn.title = 'Tăng giảm cỡ chữ, đổi chữ hoa/thường, xóa định dạng';
+  styleBtn.textContent = say('Aa Kiểu chữ ▾');
+  styleBtn.title = say('Tăng giảm cỡ chữ, đổi chữ hoa/thường, xóa định dạng');
   styleBtn.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(styleBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Cỡ chữ';
+      el('div', pop, 'sl-pop-h').textContent = say('Cỡ chữ');
       const r1 = el('div', pop, 'sl-pop-row');
-      for (const [lb, d] of [['A▲ Tăng cỡ chữ', 1], ['A▼ Giảm cỡ chữ', -1]]) {
+      for (const [lb, d] of [[say('A▲ Tăng cỡ chữ'), 1], [say('A▼ Giảm cỡ chữ'), -1]]) {
         const b = el('button', r1, 'sl-pop-btn');
         b.textContent = lb;
         b.onclick = () => stepFontSize(o, d);
       }
-      el('div', pop, 'sl-pop-h').textContent = 'Chữ hoa / chữ thường';
+      el('div', pop, 'sl-pop-h').textContent = say('Chữ hoa / chữ thường');
       const r2 = el('div', pop, 'sl-pop-row');
-      for (const [lb, mode] of [['CHỮ HOA', 'upper'], ['chữ thường', 'lower'], ['Hoa Đầu Từ', 'title'], ['Hoa đầu câu', 'sentence']]) {
+      for (const [lb, mode] of [[say('CHỮ HOA'), 'upper'], [say('chữ thường'), 'lower'], [say('Hoa Đầu Từ'), 'title'], [say('Hoa đầu câu'), 'sentence']]) {
         const b = el('button', r2, 'sl-pop-btn');
         b.textContent = lb;
         b.onclick = () => changeCase(o, mode);
       }
-      el('div', pop, 'sl-pop-h').textContent = 'Chữ nghệ thuật';
+      el('div', pop, 'sl-pop-h').textContent = say('Chữ nghệ thuật');
       const ra = el('div', pop, 'sl-art-row');
-      for (const art of [{ id: '', label: 'Không' }, ...ARTS]) {
+      for (const art of [{ id: '', label: say('Không') }, ...ARTS]) {
         const b = el('button', ra, (o.art || '') === art.id ? 'on' : '');
         b.title = art.label;
         const a = el('span', b);
@@ -1700,29 +1822,29 @@ function addTextColumn(t, o) {
       }
       const r3 = el('div', pop, 'sl-pop-row');
       const clr = el('button', r3, 'sl-pop-btn');
-      clr.textContent = '⌫ Xóa định dạng';
-      clr.title = 'Bỏ đậm, nghiêng, gạch, màu, viền, nền và căn lề của hộp chữ';
+      clr.textContent = say('⌫ Xóa định dạng');
+      clr.title = say('Bỏ đậm, nghiêng, gạch, màu, viền, nền và căn lề của hộp chữ');
       clr.onclick = () => clearFormat(o);
     });
   };
 
   const paraBtn = el('button', col);
-  paraBtn.textContent = '¶ Đoạn văn ▾';
-  paraBtn.title = 'Căn chữ theo chiều dọc và giãn dòng';
+  paraBtn.textContent = say('¶ Đoạn văn ▾');
+  paraBtn.title = say('Căn chữ theo chiều dọc và giãn dòng');
   paraBtn.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(paraBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Căn chữ theo chiều dọc';
+      el('div', pop, 'sl-pop-h').textContent = say('Căn chữ theo chiều dọc');
       const r1 = el('div', pop, 'sl-pop-row');
       const cur = o.anchor === 'ctr' || o.anchor === 'b' ? o.anchor : 't';
-      for (const [lb, a] of [['⤒ Trên', 't'], ['↕ Giữa', 'ctr'], ['⤓ Dưới', 'b']]) {
+      for (const [lb, a] of [[say('⤒ Trên'), 't'], [say('↕ Giữa'), 'ctr'], [say('⤓ Dưới'), 'b']]) {
         const b = el('button', r1, 'sl-pop-btn' + (cur === a ? ' on' : ''));
         b.textContent = lb;
         b.onclick = () => change(() => { if (a === 't' && !o.imported) delete o.anchor; else o.anchor = a; });
       }
-      el('div', pop, 'sl-pop-h').textContent = 'Giãn dòng';
+      el('div', pop, 'sl-pop-h').textContent = say('Giãn dòng');
       const r2 = el('div', pop, 'sl-pop-row');
-      for (const [lb, v] of [['Mặc định', 0], ['1.0', 1], ['1.5', 1.5], ['2.0', 2], ['2.5', 2.5]]) {
+      for (const [lb, v] of [[say('Mặc định'), 0], ['1.0', 1], ['1.5', 1.5], ['2.0', 2], ['2.5', 2.5]]) {
         const b = el('button', r2, 'sl-pop-btn' + ((o.line || 0) === v ? ' on' : ''));
         b.textContent = lb;
         b.onclick = () => setLineSpacing(o, v);
@@ -1731,19 +1853,19 @@ function addTextColumn(t, o) {
   };
 
   const symBtn = el('button', col);
-  symBtn.textContent = 'Ω Ký hiệu ▾';
+  symBtn.textContent = say('Ω Ký hiệu ▾');
   symbolButton(symBtn);
 }
 
 function addFormatColumn(t, o) {
   const col = el('div', t, 'sl-col');
   const pb = el('button', col, painter ? 'active' : '');
-  pb.textContent = '🖌 Chép định dạng';
-  pb.title = 'Chép định dạng của đối tượng này: nhấn nút, rồi nhấp vào đối tượng cần áp dụng (Esc để hủy)';
+  pb.textContent = say('🖌 Chép định dạng');
+  pb.title = say('Chép định dạng của đối tượng này: nhấn nút, rồi nhấp vào đối tượng cần áp dụng (Esc để hủy)');
   pb.onclick = () => { setPainter(painter ? null : o); toolbar(); };
   const lb = el('button', col, o.link ? 'active' : '');
-  lb.textContent = '🔗 Liên kết…';
-  lb.title = o.link ? 'Đang gắn: ' + o.link : 'Gắn liên kết web hoặc email cho đối tượng này';
+  lb.textContent = say('🔗 Liên kết…');
+  lb.title = o.link ? say('Đang gắn: {x}', { x: o.link }) : say('Gắn liên kết web hoặc email cho đối tượng này');
   lb.onclick = () => editLink(o);
 }
 
@@ -1769,12 +1891,12 @@ function setFooter(s, si, st) {
 }
 
 function footerButton(b) {
-  b.title = 'Thêm số trang, ngày tháng và dòng chân trang';
+  b.title = say('Thêm số trang, ngày tháng và dòng chân trang');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
       const st = footerState(slide());
-      el('div', pop, 'sl-pop-h').textContent = 'Chân trang';
+      el('div', pop, 'sl-pop-h').textContent = say('Chân trang');
       const chk = (label, on) => {
         const lab = el('label', pop, 'sl-check');
         const c = el('input', lab);
@@ -1783,10 +1905,10 @@ function footerButton(b) {
         lab.append(' ' + label);
         return c;
       };
-      const num = chk('Số trang (góc dưới phải)', st.num);
-      const date = chk('Ngày tháng (góc dưới trái)', st.date);
+      const num = chk(say('Số trang (góc dưới phải)'), st.num);
+      const date = chk(say('Ngày tháng (góc dưới trái)'), st.date);
       const inp = el('input', pop, 'sl-ctx-search');
-      inp.placeholder = 'Dòng chân trang (để trống nếu không cần)';
+      inp.placeholder = say('Dòng chân trang (để trống nếu không cần)');
       inp.value = st.text;
       inp.style.margin = '6px 0 8px';
       const row = el('div', pop, 'sl-pop-row');
@@ -1799,10 +1921,10 @@ function footerButton(b) {
         });
       };
       const one = el('button', row, 'sl-pop-btn');
-      one.textContent = 'Áp dụng';
+      one.textContent = say('Áp dụng');
       one.onclick = () => apply(false);
       const all = el('button', row, 'sl-pop-btn on');
-      all.textContent = 'Áp dụng cho tất cả';
+      all.textContent = say('Áp dụng cho tất cả');
       all.onclick = () => apply(true);
     });
   };
@@ -1819,11 +1941,11 @@ function applyTheme(id) {
 }
 
 function themeButton(b) {
-  b.title = 'Đổi bộ màu và phông chữ cho cả bài';
+  b.title = say('Đổi bộ màu và phông chữ cho cả bài');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Chủ đề (áp dụng cho cả bài)';
+      el('div', pop, 'sl-pop-h').textContent = say('Chủ đề (áp dụng cho cả bài)');
       const grid = el('div', pop, 'sl-theme-grid');
       for (const th of THEMES) {
         const card = el('button', grid, 'sl-theme' + (themeOf() === th ? ' on' : ''));
@@ -1853,31 +1975,36 @@ function setGradient(from, to, angle) {
 }
 
 function gradientButton(b) {
-  b.title = 'Nền chuyển dần giữa hai màu';
+  b.title = say('Nền chuyển dần giữa hai màu');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Mẫu có sẵn';
+      el('div', pop, 'sl-pop-h').textContent = say('Mẫu có sẵn');
       const grid = el('div', pop, 'sl-swatches');
       for (const [a, z] of GRADS) {
         const sw = el('button', grid, 'sl-swatch');
         sw.style.background = gradCss(a, z);
         sw.title = `${a} → ${z}`;
         sw.onclick = () => setGradient(a, z, 135);
+        sw.onpointerenter = () => { const pg = $('frame').querySelector('.page'); if (pg) paintBackground(pg, { bg: a, bgGrad: gradCss(a, z, 135) }); };
+        sw.onpointerleave = () => { const pg = $('frame').querySelector('.page'); if (pg) paintBackground(pg, slide()); };
       }
-      el('div', pop, 'sl-pop-h').textContent = 'Tự chọn';
+      el('div', pop, 'sl-pop-h').textContent = say('Tự chọn');
       const row = el('div', pop, 'sl-pop-row');
       const c1 = el('input', row), c2 = el('input', row);
       c1.type = c2.type = 'color';
       c1.value = /^#[0-9a-f]{6}$/i.test(slide().bg || '') ? slide().bg : '#ffffff';
       c2.value = themeOf().a1;
-      c1.title = 'Màu đầu';
-      c2.title = 'Màu cuối';
+      c1.title = say('Màu đầu');
+      c2.title = say('Màu cuối');
       const dir = el('select', row);
-      for (const [lb, v] of [['Chéo ↘', 135], ['Trái → phải', 90], ['Trên ↓ dưới', 180], ['Chéo ↗', 45]]) dir.add(new Option(lb, v));
+      for (const [lb, v] of [[say('Chéo ↘'), 135], [say('Trái → phải'), 90], [say('Trên ↓ dưới'), 180], [say('Chéo ↗'), 45]]) dir.add(new Option(lb, v));
       const ok = el('button', row, 'sl-pop-btn on');
-      ok.textContent = 'Áp dụng';
+      ok.textContent = say('Áp dụng');
       ok.onclick = () => setGradient(c1.value, c2.value, Number(dir.value));
+      const show = () => { const pg = $('frame').querySelector('.page'); if (pg) paintBackground(pg, { bg: c1.value, bgGrad: gradCss(c1.value, c2.value, Number(dir.value)) }); };
+      c1.oninput = c2.oninput = dir.onchange = show;
+      restoreOnClose = true;
     });
   };
   return b;
@@ -1913,9 +2040,10 @@ function pickBackgroundImage() {
 }
 
 // ───────── Đợt 2: Biểu đồ, Bảng, Chữ nghệ thuật, Chế độ diễn giả ─────────
-function renderChart(c, o) {
-  const dark = /^#[0-9a-f]{6}$/i.test(slide().bg || '') && parseInt(slide().bg.slice(1, 3), 16) * 0.3 + parseInt(slide().bg.slice(3, 5), 16) * 0.59 + parseInt(slide().bg.slice(5, 7), 16) * 0.11 < 110;
-  c.innerHTML = chartSvg(o.chart || {}, { w: Math.max(120, o.w), h: Math.max(90, o.h), text: o.textColor || (dark && !slide().bgImage ? '#e5e7eb' : '#1f2937') });
+// s: trang chứa biểu đồ (màu chữ theo nền của chính trang đó, kể cả khi vẽ trang khác trang đang mở: ảnh thu nhỏ, bản in)
+function renderChart(c, o, s = slide()) {
+  const dark = /^#[0-9a-f]{6}$/i.test(s.bg || '') && parseInt(s.bg.slice(1, 3), 16) * 0.3 + parseInt(s.bg.slice(3, 5), 16) * 0.59 + parseInt(s.bg.slice(5, 7), 16) * 0.11 < 110;
+  c.innerHTML = chartSvg(o.chart || {}, { w: Math.max(120, o.w), h: Math.max(90, o.h), text: o.textColor || (dark && !s.bgImage ? '#e5e7eb' : '#1f2937') });
   const svg = c.firstElementChild;
   if (svg) Object.assign(svg.style, { width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
   c.style.opacity = o.opacity ?? 1;
@@ -1924,19 +2052,19 @@ function renderChart(c, o) {
 function chartDialog(o) {
   closePopovers();
   const cur = o?.chart || {
-    type: 'column', title: 'Doanh thu theo quý',
-    categories: ['Quý 1', 'Quý 2', 'Quý 3', 'Quý 4'],
-    series: [{ name: 'Năm nay', values: [120, 150, 135, 180] }, { name: 'Năm trước', values: [100, 125, 140, 150] }],
+    type: 'column', title: say('Doanh thu theo quý'),
+    categories: [say('Quý 1'), say('Quý 2'), say('Quý 3'), say('Quý 4')],
+    series: [{ name: say('Năm nay'), values: [120, 150, 135, 180] }, { name: say('Năm trước'), values: [100, 125, 140, 150] }],
   };
   let type = cur.type || 'column';
   const pop = el('div', document.body, 'sl-pop sl-dialog');
-  el('div', pop, 'sl-pop-h').textContent = o ? 'Sửa biểu đồ' : 'Chèn biểu đồ';
+  el('div', pop, 'sl-pop-h').textContent = o ? say('Sửa biểu đồ') : say('Chèn biểu đồ');
   const types = el('div', pop, 'sl-pop-row');
   const title = el('input', pop, 'sl-ctx-search');
-  title.placeholder = 'Tiêu đề biểu đồ (có thể để trống)';
+  title.placeholder = say('Tiêu đề biểu đồ (có thể để trống)');
   title.value = cur.title || '';
   title.style.margin = '8px 0 6px';
-  el('div', pop, 'sl-pop-h').textContent = 'Số liệu: hàng đầu là tên chuỗi, cột đầu là tên mục, cách nhau bằng phím Tab hoặc dấu chấm phẩy. Có thể dán từ Excel.';
+  el('div', pop, 'sl-pop-h').textContent = say('Số liệu: hàng đầu là tên chuỗi, cột đầu là tên mục, cách nhau bằng phím Tab hoặc dấu chấm phẩy. Có thể dán từ Excel.');
   const ta = el('textarea', pop, 'sl-chart-data');
   ta.value = chartToText(cur);
   ta.spellcheck = false;
@@ -1959,15 +2087,15 @@ function chartDialog(o) {
   const row = el('div', pop, 'sl-pop-row');
   row.style.justifyContent = 'flex-end';
   const cancel = el('button', row, 'sl-pop-btn');
-  cancel.textContent = 'Hủy';
+  cancel.textContent = say('Hủy');
   cancel.style.flex = 'none';
   cancel.onclick = closePopovers;
   const ok = el('button', row, 'sl-pop-btn on');
-  ok.textContent = o ? 'Cập nhật' : 'Chèn';
+  ok.textContent = o ? say('Cập nhật') : say('Chèn');
   ok.style.flex = 'none';
   ok.onclick = () => {
     const d = data();
-    if (!d.series.length || !d.categories.length) { alert('Hãy nhập ít nhất một hàng số liệu.'); return; }
+    if (!d.series.length || !d.categories.length) { alert(say('Hãy nhập ít nhất một hàng số liệu.')); return; }
     closePopovers();
     if (o) change(() => { o.chart = d; });
     else add({ type: 'chart', x: 290, y: 170, w: 700, h: 420, chart: d });
@@ -2030,28 +2158,28 @@ function editTableCell(o, td) {
 
 function makeTable(rows, cols) {
   const th = themeOf();
-  const data = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => (i === 0 ? `Cột ${j + 1}` : '')));
+  const data = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => (i === 0 ? say('Cột {n}', { n: j + 1 }) : '')));
   const w = Math.min(1120, Math.max(360, cols * 190)), h = Math.min(560, rows * 54);
   return { type: 'table', x: (1280 - w) / 2, y: Math.max(150, (720 - h) / 2), w, h, rows: data, head: true, color: th.fill, size: 20, ...(th.font !== 'Arial' ? { font: th.font } : {}) };
 }
 
 function tableButton(b) {
-  b.title = 'Chèn bảng: rê chuột chọn số hàng và số cột';
+  b.title = say('Chèn bảng: rê chuột chọn số hàng và số cột');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
       const cap = el('div', pop, 'sl-pop-h');
-      cap.textContent = 'Chọn kích thước bảng';
+      cap.textContent = say('Chọn kích thước bảng');
       const grid = el('div', pop, 'sl-tbl-pick');
       const cells = [];
       for (let r = 1; r <= 6; r++) for (let c = 1; c <= 8; c++) {
         const d = el('button', grid);
         d.dataset.r = String(r);
         d.dataset.c = String(c);
-        d.setAttribute('aria-label', `${r} hàng × ${c} cột`);
+        d.setAttribute('aria-label', say('{r} hàng × {c} cột', { r, c }));
         cells.push(d);
         d.onmouseenter = d.onfocus = () => {
-          cap.textContent = `${r} hàng × ${c} cột`;
+          cap.textContent = say('{r} hàng × {c} cột', { r, c });
           for (const x of cells) x.classList.toggle('on', Number(x.dataset.r) <= r && Number(x.dataset.c) <= c);
         };
         d.onclick = () => { closePopovers(); add(makeTable(r, c)); };
@@ -2064,18 +2192,18 @@ function tableButton(b) {
 function addTableColumn(t, o) {
   const col = el('div', t, 'sl-col');
   const rc = el('button', col);
-  rc.textContent = '▦ Hàng & cột ▾';
-  rc.title = 'Thêm, xóa hàng hoặc cột của bảng';
+  rc.textContent = say('▦ Hàng & cột ▾');
+  rc.title = say('Thêm, xóa hàng hoặc cột của bảng');
   rc.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(rc, (pop) => {
       const w = o.rows[0]?.length || 1, h = o.rows.length;
-      el('div', pop, 'sl-pop-h').textContent = `Bảng ${h} hàng × ${w} cột`;
+      el('div', pop, 'sl-pop-h').textContent = say('Bảng {r} hàng × {c} cột', { r: h, c: w });
       const ops = [
-        ['＋ Thêm hàng cuối', () => { o.rows.push(Array(w).fill('')); o.h += o.h / h; }, false],
-        ['＋ Thêm cột cuối', () => { o.rows.forEach((r, i) => r.push(i === 0 && o.head !== false ? `Cột ${w + 1}` : '')); o.w = Math.min(1280, o.w + o.w / w); }, false],
-        ['－ Xóa hàng cuối', () => { o.rows.pop(); o.h -= o.h / h; }, h <= 1],
-        ['－ Xóa cột cuối', () => { o.rows.forEach((r) => r.pop()); o.w -= o.w / w; }, w <= 1],
+        [say('＋ Thêm hàng cuối'), () => { o.rows.push(Array(w).fill('')); o.h += o.h / h; }, false],
+        [say('＋ Thêm cột cuối'), () => { o.rows.forEach((r, i) => r.push(i === 0 && o.head !== false ? say('Cột {n}', { n: w + 1 }) : '')); o.w = Math.min(1280, o.w + o.w / w); }, false],
+        [say('－ Xóa hàng cuối'), () => { o.rows.pop(); o.h -= o.h / h; }, h <= 1],
+        [say('－ Xóa cột cuối'), () => { o.rows.forEach((r) => r.pop()); o.w -= o.w / w; }, w <= 1],
       ];
       for (let i = 0; i < ops.length; i += 2) {
         const r = el('div', pop, 'sl-pop-row');
@@ -2088,12 +2216,12 @@ function addTableColumn(t, o) {
       }
       const r3 = el('div', pop, 'sl-pop-row');
       const hd = el('button', r3, 'sl-pop-btn' + (o.head !== false ? ' on' : ''));
-      hd.textContent = 'Hàng tiêu đề';
+      hd.textContent = say('Hàng tiêu đề');
       hd.onclick = () => change(() => { o.head = o.head === false; });
     });
   };
   const fs = el('div', col, 'sl-pop-row');
-  for (const [lb, title, d] of [['A▲', 'Tăng cỡ chữ của bảng', 2], ['A▼', 'Giảm cỡ chữ của bảng', -2]]) {
+  for (const [lb, title, d] of [['A▲', say('Tăng cỡ chữ của bảng'), 2], ['A▼', say('Giảm cỡ chữ của bảng'), -2]]) {
     const b = el('button', fs);
     b.textContent = lb;
     b.title = title;
@@ -2102,11 +2230,11 @@ function addTableColumn(t, o) {
 }
 
 function artButton(b) {
-  b.title = 'Chèn chữ nghệ thuật: chữ viền, đổ bóng, chuyển màu, phát sáng, nổi khối';
+  b.title = say('Chèn chữ nghệ thuật: chữ viền, đổ bóng, chuyển màu, phát sáng, nổi khối');
   b.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(b, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = 'Chọn kiểu chữ nghệ thuật';
+      el('div', pop, 'sl-pop-h').textContent = say('Chọn kiểu chữ nghệ thuật');
       const row = el('div', pop, 'sl-art-row big');
       for (const art of ARTS) {
         const ab = el('button', row);
@@ -2116,7 +2244,7 @@ function artButton(b) {
         applyArt(a, { art: art.id, color: themeOf().fill, size: 34 });
         ab.onclick = () => {
           closePopovers();
-          const th = themeOf(), o = text('Chữ nghệ thuật', 240, 290, 800, 140, 96, th.fill, true);
+          const th = themeOf(), o = text(say('Chữ nghệ thuật'), 240, 290, 800, 140, 96, th.fill, true);
           Object.assign(o, { art: art.id, align: 'center', anchor: 'ctr' });
           if (th.font !== 'Arial') o.font = th.font;
           tab = 1;
@@ -2131,29 +2259,29 @@ function artButton(b) {
 function addEditingColumn(t) {
   const col = el('div', t, 'sl-col');
   const fBtn = el('button', col);
-  fBtn.textContent = '🔍 Tìm kiếm';
+  fBtn.textContent = say('🔍 Tìm kiếm');
   fBtn.onclick = () => { tab = 8; toolbar(); };
 
   const rBtn = el('button', col);
-  rBtn.textContent = '⇄ Thay thế';
+  rBtn.textContent = say('⇄ Thay thế');
   rBtn.onclick = () => { tab = 8; toolbar(); $('tools').querySelectorAll('input')[1]?.focus(); };
 
   const sBtn = el('button', col);
-  sBtn.textContent = '↖ Chọn ▾';
+  sBtn.textContent = say('↖ Chọn ▾');
   sBtn.onclick = (e) => {
     e.stopPropagation();
     openAnchorPopover(sBtn, (pop) => {
-      el('div', pop, 'sl-pop-h').textContent = `Đối tượng trên trang (${slide().items.length})`;
+      el('div', pop, 'sl-pop-h').textContent = say('Đối tượng trên trang ({n})', { n: slide().items.length });
       const row = el('div', pop, 'sl-pop-row');
       const clr = el('button', row, 'sl-pop-btn');
-      clr.textContent = 'Bỏ chọn';
+      clr.textContent = say('Bỏ chọn');
       clr.onclick = () => { closePopovers(); selected = -1; render(); };
       const top = el('button', row, 'sl-pop-btn');
-      top.textContent = 'Lớp trên cùng';
+      top.textContent = say('Lớp trên cùng');
       top.disabled = !slide().items.length;
       top.onclick = () => { closePopovers(); selected = slide().items.length - 1; render(); };
 
-      const typeNames = { image: 'Ảnh', rect: 'Hình chữ nhật', ellipse: 'Hình tròn', line: 'Đường kẻ' };
+      const typeNames = { image: say('Ảnh'), rect: say('Hình chữ nhật'), ellipse: say('Hình tròn'), line: say('Đường kẻ') };
       slide().items.forEach((it, idx) => {
         const ob = el('button', pop, 'sl-ctx-item');
         const tag = it.type === 'text' ? 'T' : it.type === 'image' ? '🖼' : it.type === 'line' ? '╱' : '▭';
@@ -2161,12 +2289,37 @@ function addEditingColumn(t) {
         const span = el('span', ob);
         span.style.overflow = 'hidden';
         span.style.textOverflow = 'ellipsis';
-        span.textContent = `${idx + 1}. ${tag} ${snippet || '(trống)'}`;
+        span.textContent = `${idx + 1}. ${tag} ${snippet || say('(trống)')}`;
         if (idx === selected) ob.style.fontWeight = '700';
         ob.onclick = () => { closePopovers(); selected = idx; render(); };
       });
     });
   };
+}
+
+const FORMAT_TAB = 9; // chỉ hiện khi đang chọn một đối tượng, như Shape Format / Picture Format của PowerPoint
+
+/** Bảng màu nền trang, xem trước ngay trên trang */
+function backgroundMenu(anchor) {
+  const s = slide(), page = () => $('frame').querySelector('.page');
+  let dirty = false;
+  ui.pageColor(anchor, say('Màu nền trang'), s.bgGrad || s.bgImage ? '' : s.bg, (c) => paintBackground(page(), c ? { bg: c } : s), (c, keep) => {
+    if (!keep) closePopovers();
+    if (!keep || !dirty) checkpoint();
+    dirty = keep;
+    s.bg = c;
+    delete s.bgGrad;
+    delete s.bgImage;
+    save();
+    paintBackground(page(), s);
+    refreshThumb();
+    toolbar();
+  });
+}
+/** Vẽ lại riêng ảnh thu nhỏ của trang đang sửa */
+function refreshThumb() {
+  const box = $('list').querySelector(`.thumb[data-slide="${index}"] > .current`);
+  if (box) paint(box, slide(), box.getBoundingClientRect().width / 1280);
 }
 
 function toolbar() {
@@ -2175,32 +2328,28 @@ function toolbar() {
   t.replaceChildren();
   [...$('tabs').children].forEach((b, i) => b.classList.toggle('active', tab === i));
   const btn = (...args) => button(...args),
-    color = (label, value, fn) => {
-      el('span', t).textContent = label;
-      const c = el('input', t);
-      c.type = 'color';
-      c.value = /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#153c36';
-      c.onchange = () => fn(c.value);
-    };
+    onFormat = tab === FORMAT_TAB;
+  $('tabs').children[FORMAT_TAB].hidden = !o;
+  if (onFormat && !o) { tab = 1; return toolbar(); }
 
   if (tab === 0) {
     btn('Bài mới', () => {
-      if (confirm('Thay bản hiện tại bằng bài mới?')) {
+      if (confirm(say('Thay bản hiện tại bằng bài mới?'))) {
         change(() => {
-          deck = { name: 'Bài trình chiếu mới', slides: [layout(0)] };
+          deck = { name: say('Bài trình chiếu mới'), slides: [layout(0)] };
           index = 0;
           selected = -1;
         });
       }
     });
     btn('Mở tệp', () => (host ? host.open() : $('file').click()));
-    btn('In (Ctrl+P)', openPrintPreview);
+    btn('In (Ctrl+P)', requestPrint);
     btn('Xuất PowerPoint', exportPptx);
   }
 
   if (tab === 1) {
-    btn('↶', () => historyStep(undo, redo)).title = 'Hoàn tác';
-    btn('↷', () => historyStep(redo, undo)).title = 'Làm lại';
+    btn('↶', () => historyStep(undo, redo)).title = say('Hoàn tác');
+    btn('↷', () => historyStep(redo, undo)).title = say('Làm lại');
     el('div', t, 'divider');
     btn('＋ Trang mới', () => insert(layout()));
     btn('Nhân đôi trang', () => {
@@ -2228,7 +2377,7 @@ function toolbar() {
       const size = el('input', t);
       size.id = 'size';
       size.type = 'number';
-      size.title = 'Cỡ chữ (pt)';
+      size.title = say('Cỡ chữ (pt)');
       size.value = Math.round((10 * o.size) / (slide().pt || 4 / 3)) / 10;
       size.onchange = () => {
         const v = Number(size.value);
@@ -2240,8 +2389,8 @@ function toolbar() {
       };
       btn('𝐁', () => update({ bold: !o.bold }), t, o.bold);
       btn('𝐼', () => update({ italic: !o.italic }), t, o.italic);
-      btn('U̲', () => update({ underline: !o.underline }), t, o.underline).title = 'Gạch chân';
-      btn('S̶', () => update({ strike: !o.strike }), t, o.strike).title = 'Gạch ngang chữ';
+      btn('U̲', () => update({ underline: !o.underline }), t, o.underline).title = say('Gạch chân');
+      btn('S̶', () => update({ strike: !o.strike }), t, o.strike).title = say('Gạch ngang chữ');
       btn('• Danh sách', () => bullets(o));
       btn('Đánh số', () => numbering(o));
       ['left', 'center', 'right', 'justify'].forEach((a, i) =>
@@ -2249,18 +2398,14 @@ function toolbar() {
       );
       addTextColumn(t, o);
     }
-    if (o && o.type !== 'image' && o.type !== 'chart') {
-      color('Màu', o.color || o.strokeColor, (c) =>
-        o.type === 'line' ? update({ strokeColor: c }) : update({ color: c }),
-      );
-    }
+    if (o?.type === 'text') ui.menuButton(t, 'textColor', o, false);
     if (o) {
       btn('Đưa lên trên', () => reorderItem('front'));
       btn('Đưa ra sau', () => reorderItem('back'));
       btn('Nhân bản', () => pasteObject(o));
       btn('Xóa', remove);
       if (o.type === 'table') addTableColumn(t, o);
-      if (o.type === 'chart') btn('Sửa số liệu', () => chartDialog(o)).title = 'Sửa loại biểu đồ, tiêu đề và số liệu (hoặc nhấp đúp vào biểu đồ)';
+      if (o.type === 'chart') btn('Sửa số liệu', () => chartDialog(o)).title = say('Sửa loại biểu đồ, tiêu đề và số liệu (hoặc nhấp đúp vào biểu đồ)');
       addFormatColumn(t, o);
     } else {
       btn('T Hộp chữ', addText);
@@ -2285,12 +2430,12 @@ function toolbar() {
     btn('Mũi tên', () => add(makeShape('arrow')));
     el('div', t, 'divider');
     tableButton(btn('Bảng', () => {}));
-    btn('Biểu đồ', () => chartDialog(null)).title = 'Chèn biểu đồ cột, thanh ngang, đường hoặc tròn; nhấp đúp vào biểu đồ để sửa số liệu';
+    btn('Biểu đồ', () => chartDialog(null)).title = say('Chèn biểu đồ cột, thanh ngang, đường hoặc tròn; nhấp đúp vào biểu đồ để sửa số liệu');
     artButton(btn('Chữ nghệ thuật', () => {}));
     el('div', t, 'divider');
     const lk = btn('Liên kết', () => editLink(o));
     lk.disabled = !o;
-    lk.title = o ? 'Gắn liên kết web hoặc email cho đối tượng đang chọn' : 'Chọn một hộp chữ, hình hoặc ảnh để gắn liên kết';
+    lk.title = o ? say('Gắn liên kết web hoặc email cho đối tượng đang chọn') : say('Chọn một hộp chữ, hình hoặc ảnh để gắn liên kết');
     symbolButton(btn('Ký hiệu', () => {}));
     el('div', t, 'divider');
     footerButton(btn('Chân trang', () => {}));
@@ -2300,7 +2445,12 @@ function toolbar() {
     btn('＋ Trang bìa', () => insert(layout(0)));
     btn('＋ Nội dung', () => insert(layout(1)));
     btn('＋ Trang trắng', () => insert(layout(2)));
-    color('Nền trang', slide().bg, (c) => change(() => { slide().bg = c; delete slide().bgGrad; delete slide().bgImage; }));
+    const bgBtn = iconButton('Tô màu', () => {}, t, true);
+    bgBtn.lastChild.textContent = say('Nền trang ▾');
+    bgBtn.title = say('Màu nền trang: rê chuột trên bảng màu, trang đổi theo ngay');
+    bgBtn.classList.add('has-color');
+    bgBtn.style.setProperty('--now', slide().bg || '#ffffff');
+    bgBtn.onclick = (e) => { e.stopPropagation(); backgroundMenu(bgBtn); };
     for (const c of ['#ffffff', '#e5f5ed', '#ffeedc', '#e1ebff', '#182e3c']) {
       const b = btn('', () => change(() => { slide().bg = c; delete slide().bgGrad; delete slide().bgImage; }));
       b.style.cssText = 'width:34px;height:32px;border:1px solid #aaa;background:' + c;
@@ -2309,10 +2459,10 @@ function toolbar() {
     el('div', t, 'divider');
     themeButton(btn('Chủ đề', () => {}));
     gradientButton(btn('Nền chuyển màu', () => {}));
-    btn('Ảnh nền', pickBackgroundImage).title = 'Dùng một ảnh trong máy làm nền trang';
+    btn('Ảnh nền', pickBackgroundImage).title = say('Dùng một ảnh trong máy làm nền trang');
     const clr = btn('Bỏ ảnh nền', () => change(() => { delete slide().bgImage; delete slide().bgGrad; }));
     clr.disabled = !slide().bgImage && !slide().bgGrad;
-    clr.title = 'Bỏ ảnh nền hoặc nền chuyển màu, trở về màu nền';
+    clr.title = say('Bỏ ảnh nền hoặc nền chuyển màu, trở về màu nền');
     btn('Nền cho tất cả', () => {
       const src = slide();
       change(() => {
@@ -2323,7 +2473,7 @@ function toolbar() {
           if (src.bgImage) s.bgImage = src.bgImage; else delete s.bgImage;
         }
       });
-    }).title = 'Dùng nền của trang này cho mọi trang';
+    }).title = say('Dùng nền của trang này cho mọi trang');
   }
 
   if (tab === 4) {
@@ -2347,7 +2497,7 @@ function toolbar() {
       );
     }
     el('div', t, 'divider');
-    el('span', t).textContent = 'Thời lượng (s)';
+    el('span', t).textContent = say('Thời lượng (s)');
     const durIn = el('input', t);
     durIn.type = 'number';
     durIn.step = '0.1';
@@ -2428,16 +2578,16 @@ function toolbar() {
     }
     el('div', t, 'divider');
     const trig = el('select', t);
-    trig.title = 'Cách bắt đầu hiệu ứng';
+    trig.title = say('Cách bắt đầu hiệu ứng');
     trig.disabled = !curAnim;
-    for (const [k, lb] of [['click', 'Khi nhấp chuột'], ['with', 'Cùng hiệu ứng trước'], ['after', 'Sau hiệu ứng trước']]) {
+    for (const [k, lb] of [['click', say('Khi nhấp chuột')], ['with', say('Cùng hiệu ứng trước')], ['after', say('Sau hiệu ứng trước')]]) {
       trig.add(new Option(lb, k));
     }
     trig.value = curAnim?.trigger || 'click';
     trig.onchange = () => curAnim && change(() => { curAnim.trigger = trig.value; });
 
     const instant = !curAnim || curAnim.effect === 'appear' || curAnim.effect === 'disappear';
-    for (const [lb, prop, def, max, off] of [['Thời lượng (s)', 'dur', 500, 10000, instant], ['Trễ (s)', 'delay', 0, 30000, !curAnim]]) {
+    for (const [lb, prop, def, max, off] of [[say('Thời lượng (s)'), 'dur', 500, 10000, instant], [say('Trễ (s)'), 'delay', 0, 30000, !curAnim]]) {
       el('span', t).textContent = lb;
       const inp = el('input', t);
       inp.type = 'number';
@@ -2446,7 +2596,7 @@ function toolbar() {
       inp.max = String(max / 1000);
       inp.style.width = '62px';
       inp.style.borderColor = '#cfd6da';
-      inp.title = prop === 'dur' ? 'Hiệu ứng chạy trong bao lâu' : 'Chờ bao lâu rồi mới chạy hiệu ứng';
+      inp.title = prop === 'dur' ? say('Hiệu ứng chạy trong bao lâu') : say('Chờ bao lâu rồi mới chạy hiệu ứng');
       inp.disabled = off;
       inp.value = off && prop === 'dur' ? '' : String((((curAnim?.[prop] ?? def) || 0) / 1000).toFixed(1));
       inp.onchange = () => {
@@ -2460,17 +2610,17 @@ function toolbar() {
     });
     const earlier = btn('▲ Sớm hơn', () => moveAnim(-1));
     earlier.disabled = curAnimIdx <= 0;
-    earlier.title = 'Cho hiệu ứng này chạy sớm hơn một bước';
+    earlier.title = say('Cho hiệu ứng này chạy sớm hơn một bước');
     const later = btn('▼ Muộn hơn', () => moveAnim(1));
     later.disabled = curAnimIdx < 0 || curAnimIdx >= anims.length - 1;
-    later.title = 'Cho hiệu ứng này chạy muộn hơn một bước';
+    later.title = say('Cho hiệu ứng này chạy muộn hơn một bước');
 
     const infoSpan = el('span', t);
     infoSpan.style.fontSize = '12px';
     infoSpan.style.opacity = '0.78';
     infoSpan.textContent = o
-      ? `${anims.length} hiệu ứng trên trang`
-      : 'Chọn 1 đối tượng để gắn hoạt ảnh';
+      ? say('{n} hiệu ứng trên trang', { n: anims.length })
+      : say('Chọn 1 đối tượng để gắn hoạt ảnh');
 
     if (curAnim) {
       btn('Xóa hiệu ứng', () => {
@@ -2484,14 +2634,23 @@ function toolbar() {
   if (tab === 6) {
     btn('▷ Từ đầu (F5)', () => start(0));
     btn('▷ Từ trang này', () => start(index));
-    btn('Chế độ diễn giả', () => start(index, true)).title = 'Trình chiếu kèm trang kế tiếp, ghi chú và đồng hồ trên cùng một màn hình (để tập dượt hoặc khi chỉ có một màn hình)';
+    btn('Chế độ diễn giả', () => start(index, true)).title = say('Trình chiếu kèm trang kế tiếp, ghi chú và đồng hồ trên cùng một màn hình (để tập dượt hoặc khi chỉ có một màn hình)');
+    el('div', t, 'divider');
+    const lb = btn('Con trỏ laser', () => laser.setAuto(!laser.auto), t, laser.auto);
+    lb.title = say('Vào trình chiếu là bật sẵn con trỏ laser. Đang chiếu thì bật tắt bằng Ctrl+L hoặc chuột phải');
+    lb.setAttribute('aria-pressed', String(laser.auto));
+    const lc = el('div', t, 'sl-col');
+    el('span', lc).textContent = say('Màu laser');
+    laserColors(el('div', lc, 'laser-colors'));
     el('div', t, 'divider');
     btn('Ẩn trang', () => change(() => { slide().hidden = !slide().hidden; }), t, !!slide().hidden);
   }
 
+  if (onFormat) ui.tab(t, o);
+
   if (tab === 7) {
     for (const [lb, z] of [['Vừa khung', 0], ['50%', 0.5], ['75%', 0.75], ['100%', 1], ['150%', 1.5], ['200%', 2]]) {
-      btn(lb, () => { viewZoom = z; fit(); toolbar(); }, t, viewZoom === z).title = z ? 'Thu phóng ' + lb : 'Thu phóng vừa khung nhìn';
+      btn(lb, () => { viewZoom = z; fit(); toolbar(); }, t, viewZoom === z).title = z ? say('Thu phóng {z}', { z: lb }) : say('Thu phóng vừa khung nhìn');
     }
     el('div', t, 'divider');
     btn('Ghi chú', () => {
@@ -2499,8 +2658,9 @@ function toolbar() {
       $('notes').style.display = showNotes ? '' : 'none';
       fit();
       toolbar();
-    }, t, showNotes).title = 'Hiện hoặc ẩn ô ghi chú của người thuyết trình';
-    btn('Đường lưới', () => { showGrid = !showGrid; fit(); toolbar(); }, t, showGrid).title = 'Hiện lưới căn chỉnh trên trang (không in, không trình chiếu)';
+    }, t, showNotes).title = say('Hiện hoặc ẩn ô ghi chú của người thuyết trình');
+    btn('Đường lưới', () => { showGrid = !showGrid; fit(); toolbar(); }, t, showGrid).title = say('Hiện lưới căn chỉnh trên trang (không in, không trình chiếu)');
+    btn('Thanh nút nhanh', () => { ui.setBar(!ui.barOn()); toolbar(); }, t, ui.barOn()).title = say('Hiện hoặc ẩn thanh nút định dạng cạnh đối tượng đang chọn');
     el('div', t, 'divider');
     btn('▷ Từ đầu (F5)', () => start(0));
   }
@@ -2508,8 +2668,8 @@ function toolbar() {
   if (tab === 8) {
     const query = el('input', t),
       replacement = el('input', t);
-    query.placeholder = 'Tìm trong bài';
-    replacement.placeholder = 'Thay bằng';
+    query.placeholder = say('Tìm trong bài');
+    replacement.placeholder = say('Thay bằng');
     for (const field of [query, replacement]) field.style.borderColor = '#bac6ca';
     const message = el('span', t);
     function matches() {
@@ -2523,14 +2683,14 @@ function toolbar() {
     const find = () => {
       const a = matches(),
         next = a.find(({ i, j }) => i > index || (i === index && j > selected)) || a[0];
-      message.textContent = a.length + ' hộp chữ';
+      message.textContent = say('{n} hộp chữ', { n: a.length });
       if (next) {
         index = next.i;
         selected = next.j;
         thumbs();
         fit();
         $('notes').value = slide().notes || '';
-        $('count').textContent = 'Trang ' + (index + 1) + ' / ' + deck.slides.length;
+        $('count').textContent = say('Trang {a} / {b}', { a: index + 1, b: deck.slides.length });
         scrollThumbIntoView(index);
       }
     };
@@ -2556,7 +2716,7 @@ function toolbar() {
 
 function addText() {
   tab = 1;
-  const th = themeOf(), o = text('Nhập văn bản', 340, 320, 600, 120, 44, th.text);
+  const th = themeOf(), o = text(say('Nhập văn bản'), 340, 320, 600, 120, 44, th.text);
   if (th.font !== 'Arial') o.font = th.font;
   add(o);
 }
@@ -2564,17 +2724,31 @@ function addText() {
 function remove() {
   if (item()) {
     change(() => {
-      slide().items.splice(selected, 1);
+      const items = slide().items, gone = withPartner(item());
+      const before = [...items];
+      slide().items = items.filter((x) => !gone.includes(x));
+      moveAnims(before, slide().items);
       selected = -1;
     });
   }
 }
+/** Hoạt ảnh gắn theo số thứ tự đối tượng: tính lại sau khi danh sách đối tượng đổi, bỏ hoạt ảnh của đối tượng đã xóa */
+function moveAnims(before, items) {
+  const s = slide();
+  if (!s.animations) return;
+  s.animations = s.animations.filter((a) => {
+    if (a.spid || a.itemIdx == null || !before[a.itemIdx]) return true;
+    a.itemIdx = items.indexOf(before[a.itemIdx]);
+    return a.itemIdx >= 0;
+  });
+}
 
-['Tệp', 'Trang đầu', 'Chèn', 'Thiết kế', 'Chuyển trang', 'Hoạt ảnh', 'Trình chiếu', 'Xem', 'Tìm kiếm'].forEach(
+['Tệp', 'Trang đầu', 'Chèn', 'Thiết kế', 'Chuyển trang', 'Hoạt ảnh', 'Trình chiếu', 'Xem', 'Tìm kiếm', 'Định dạng'].forEach(
   (s, i) =>
     button(
       s,
       () => {
+        if (i === 0 && host?.fileTab) return openFile();
         tab = i;
         stopPreview();
         closePopovers();
@@ -2601,14 +2775,22 @@ for (const id of ['title', 'notes']) {
 let clip = null,
   source = null;
 
-function pasteObject(original) {
-  const o = structuredClone(original);
-  delete o.sourceId;
-  delete o.spid;
-  delete o.groupSpids;
-  o.x = Math.max(0, Math.min(Math.max(0, 1280 - o.w), o.x + 12));
-  o.y = Math.max(0, Math.min(Math.max(0, 720 - o.h), o.y + 12));
-  add(o);
+/** Dán bản sao của một đối tượng (kèm phần chữ hoặc phần hình của nó) */
+function pasteObject(original, list = withPartner(original)) {
+  const pairId = list.length > 1 ? 'p' + Math.random().toString(36).slice(2, 10) : '';
+  const items = slide().items, order = [...list].sort((a, b) => (a.type === 'text') - (b.type === 'text'));
+  const copies = order.map((x) => {
+    const o = cloneItem(x);
+    for (const k of ['sourceId', 'spid', 'groupSpids', 'pairId', 'master']) delete o[k];
+    if (pairId) o.pairId = pairId;
+    o.x = Math.max(0, Math.min(Math.max(0, 1280 - o.w), o.x + 12));
+    o.y = Math.max(0, Math.min(Math.max(0, 720 - o.h), o.y + 12));
+    return o;
+  });
+  change(() => {
+    items.push(...copies);
+    selected = items.indexOf(copies[order.indexOf(original)] || copies.at(-1));
+  });
 }
 
 function bullets(o) {
@@ -2631,12 +2813,15 @@ function summary(s) {
     animations: s.animations ? JSON.stringify(s.animations) : '',
     items: s.items.map(({ paragraphs, data, value, ...rest }) => ({
       style: JSON.stringify(rest),
+      runs: paragraphs ? JSON.stringify(paragraphs) : '',
       value,
       data,
     })),
   };
 }
 
+/** Ghi các thay đổi thẳng vào tệp gốc (chữ, màu, độ mờ, viền, hiệu ứng, vị trí, nền trang) để giữ nguyên mọi phần khác của tệp.
+    null: có thay đổi mà cách này không làm được (thêm, xóa đối tượng hoặc trang, hoạt ảnh, ghi chú…), phải xuất bản mới */
 async function preserveSource() {
   if (!source || deck.slides.length !== source.model.length) return null;
   const changes = [];
@@ -2646,8 +2831,7 @@ async function preserveSource() {
     if (
       !s.path ||
       s.path !== base.path ||
-      s.bg !== base.bg ||
-      now.bgFx !== base.bgFx ||
+      s.bgImage && now.bgFx !== base.bgFx ||
       s.notes !== base.notes ||
       now.hidden !== base.hidden ||
       now.transition !== base.transition ||
@@ -2655,22 +2839,29 @@ async function preserveSource() {
       s.items.length !== base.items.length
     )
       return null;
+    if (s.bg !== base.bg || now.bgFx !== base.bgFx) changes.push({ path: s.path, bg: s });
     for (const [j, it] of now.items.entries()) {
-      const prev = base.items[j];
-      if (prev.style !== it.style || prev.data !== it.data) return null;
+      const prev = base.items[j], o = s.items[j];
+      if (prev.data !== it.data) return null;
+      const keys = diffStyle(prev.style, it.style);
+      if (!keys) return null;
       if (it.value !== prev.value) {
-        const o = s.items[j];
         if (!o.sourceId) return null;
         changes.push({ path: s.path, id: o.sourceId, value: o.value });
       }
+      // Chữ còn đủ các đoạn thì so từng đoạn; đã gõ lại thì định dạng của cả hộp áp cho phần chữ mới
+      if (keys.length || (o.paragraphs && it.runs !== prev.runs)) changes.push({ path: s.path, o, keys, runs: it.value === prev.value ? prev.runs : '', pt: s.pt || 4 / 3 });
     }
   }
   if (!changes.length) return source.data.slice(0);
   const zip = await JSZip.loadAsync(source.data);
   const allNodes = (n, k) => Array.from(n.getElementsByTagNameNS('*', k));
+  const parse = async (path) => new DOMParser().parseFromString(await zip.file(path).async('string'), 'application/xml');
+  const size = allNodes(await parse('ppt/presentation.xml'), 'sldSz')[0];
+  const unit = { x: (Number(size?.getAttribute('cx')) || 12192000) / 1280, y: (Number(size?.getAttribute('cy')) || 6858000) / 720 };
   for (const path of new Set(changes.map((c) => c.path))) {
-    const doc = new DOMParser().parseFromString(await zip.file(path).async('string'), 'application/xml');
-    for (const edit of changes.filter((x) => x.path === path)) {
+    const doc = await parse(path);
+    for (const edit of changes.filter((x) => x.path === path && x.id)) {
       const node = allNodes(doc, 'sp').find((n) => allNodes(n, 'cNvPr')[0]?.getAttribute('id') === edit.id);
       if (!node) return null;
       const body = allNodes(node, 'txBody')[0];
@@ -2696,15 +2887,27 @@ async function preserveSource() {
       });
       ps.slice(lines.length).forEach((p) => p.remove());
     }
+    for (const c of changes.filter((x) => x.path === path && !x.id)) {
+      if (c.bg ? !patchBackground(doc, c.bg) : !patchItem(doc, c.o, c.keys, c.runs, unit, c.pt)) return null;
+    }
     zip.file(path, new XMLSerializer().serializeToString(doc));
   }
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 
 let saving = false;
+/** App trả về tên tệp đã lưu (false: người dùng hủy). Tệp được lưu sang tên khác thì đổi tên bài theo, để lần Lưu sau ghi đè đúng tệp đó. */
+function savedAs(name) {
+  if (typeof name === 'string') {
+    const stem = name.replace(/\.pptx$/i, '');
+    if (stem !== deck.name) $('title').value = deck.name = stem;
+  }
+  return name !== false;
+}
 // snap === true: chỉ trả về { data, name } của bản hiện tại (dùng cho tự động lưu), không lưu, không hỏi, không báo.
 // Ngược lại: lưu qua app (host.save trả về false khi người dùng hủy hộp thoại Lưu); trả về true khi đã lưu.
-async function exportPptx(snap) {
+// as: { name, to } Lưu Như với tên mới, to: nơi lưu đã chọn sẵn
+async function exportPptx(snap, as) {
   snap = snap === true;
   if (saving) {
     if (snap) throw new Error('busy');
@@ -2717,12 +2920,12 @@ async function exportPptx(snap) {
     p.layout = 'LAYOUT_WIDE';
     p.author = 'GreenLight Office';
     p.title = deck.name;
-    const name = (deck.name.trim().replace(/\.pptx$/i, '') || 'Presentation') + '.pptx';
+    const name = as ? as.name : (deck.name.trim().replace(/\.pptx$/i, '') || 'Presentation') + '.pptx';
     const original = await preserveSource();
     if (original) {
       if (snap) return { data: original, name };
       let ok = true;
-      if (host) ok = (await host.save(original, name, startRevision !== revision)) !== false;
+      if (host) ok = savedAs(await host.save(original, name, startRevision !== revision, as));
       else {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([original]));
@@ -2730,25 +2933,30 @@ async function exportPptx(snap) {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
       }
-      if (ok && startRevision === revision) $('status').textContent = '✓ Đã xuất PPTX';
+      if (ok && startRevision === revision) $('status').textContent = say('✓ Đã xuất PPTX');
       return ok;
     }
     if (
       !snap &&
       deck.slides.some((s) => s.path) &&
       !confirm(
-        'Bố cục đã thay đổi. Bản xuất mới có thể mất hiệu ứng và định dạng phức tạp. Tiếp tục lưu bản sao?',
+        say('Bố cục đã thay đổi. Bản xuất mới có thể mất hiệu ứng và định dạng phức tạp. Tiếp tục lưu bản sao?'),
       )
     )
       return false;
+    const drawn = []; // các đối tượng của từng trang, theo tên tạm đặt trong tệp
     for (const s of deck.slides) {
-      const page = p.addSlide();
+      const page = p.addSlide(), named = [];
+      drawn.push(named);
       const bgData = s.bgImage && /^data:image\//.test(s.bgImage) ? s.bgImage : s.bgGrad ? gradToPng(s.bgGrad) : null;
       page.background = bgData ? { data: bgData } : { color: (/^#[0-9a-f]{6}$/i.test(s.bg || '') ? s.bg : '#ffffff').slice(1) };
       for (const o of [...(s.masterItems || []), ...s.items]) {
-        const bounds = { x: o.x / 96, y: o.y / 96, w: Math.max(0.05, o.w / 96), h: Math.max(0.05, o.h / 96) };
+        const objectName = 'gl-item-' + named.length;
+        named.push(o);
+        const bounds = { objectName, x: o.x / 96, y: o.y / 96, w: Math.max(0.05, o.w / 96), h: Math.max(0.05, o.h / 96) };
         const rotate = o.rot ? Math.round(o.rot) : undefined;
         const flipProps = { ...(o.flipH ? { flipH: true } : {}), ...(o.flipV ? { flipV: true } : {}) };
+        const link = o.link ? { hyperlink: { url: o.link } } : {};
         const transparency = o.opacity != null && o.opacity < 1 ? Math.round((1 - o.opacity) * 100) : undefined;
         const fillOpt =
           o.color && o.color !== 'transparent'
@@ -2783,7 +2991,7 @@ async function exportPptx(snap) {
               const head = o.head !== false && i === 0;
               return { text: v, options: head ? { bold: true, color: 'FFFFFF', fill: { color: accent.slice(1) } } : { color: tableText(o).slice(1), fill: { color: ((i - (o.head !== false ? 1 : 0)) % 2 === 1 ? tint(accent, 0.14) : '#ffffff').slice(1) } } };
             })),
-            { x: bounds.x, y: bounds.y, w: bounds.w, colW: Array(nC).fill(bounds.w / nC), rowH: bounds.h / nR, fontFace: o.font || 'Arial', fontSize: (o.size || 20) * 0.75, valign: 'middle', margin: 4, border: { type: 'solid', pt: 0.75, color: tint(accent, 0.45).slice(1) } },
+            { objectName, x: bounds.x, y: bounds.y, w: bounds.w, colW: Array(nC).fill(bounds.w / nC), rowH: bounds.h / nR, fontFace: o.font || 'Arial', fontSize: (o.size || 20) * 0.75, valign: 'middle', margin: 4, border: { type: 'solid', pt: 0.75, color: tint(accent, 0.45).slice(1) } },
           );
         } else if (o.type === 'text') {
           page.addText(o.value, {
@@ -2808,7 +3016,7 @@ async function exportPptx(snap) {
             ...(o.strokeColor ? { line: { color: o.strokeColor.slice(1), pt: (o.strokeWidth || 2) * 0.75 } } : {}),
           });
         } else if (o.type === 'image') {
-          page.addImage({ ...bounds, data: o.data, rotate, ...flipProps, rounding: o.radius === 9999 });
+          page.addImage({ ...bounds, data: o.data, rotate, ...flipProps, ...link });
         } else if (o.type === 'line') {
           page.addShape('line', {
             ...bounds,
@@ -2852,9 +3060,10 @@ async function exportPptx(snap) {
             points: pts,
             fill: fillOpt,
             line: lineOpt,
+            ...link,
           });
         } else if (o.geom) {
-          page.addShape(o.geom, { ...bounds, rotate, ...flipProps, fill: fillOpt, line: lineOpt, ...(o.link ? { hyperlink: { url: o.link } } : {}) });
+          page.addShape(o.geom, { ...bounds, rotate, ...flipProps, fill: fillOpt, line: lineOpt, ...link });
         } else if (o.type === 'rect' && o.radius) {
           page.addShape('roundRect', {
             ...bounds,
@@ -2863,6 +3072,7 @@ async function exportPptx(snap) {
             rectRadius: Math.min(o.radius / 96, Math.min(bounds.w, bounds.h) / 2),
             fill: fillOpt,
             line: lineOpt,
+            ...link,
           });
         } else {
           page.addShape(o.type, {
@@ -2871,26 +3081,60 @@ async function exportPptx(snap) {
             ...flipProps,
             fill: fillOpt,
             line: lineOpt,
+            ...link,
           });
         }
       }
       if (s.notes) page.addNotes(s.notes);
     }
-    if (snap) return { data: await p.write({ outputType: 'arraybuffer', compression: true }), name };
+    const data = await finishPptx(await p.write({ outputType: 'arraybuffer' }), drawn);
+    if (snap) return { data, name };
     let ok = true;
-    if (host) {
-      const data = await p.write({ outputType: 'arraybuffer', compression: true });
-      ok = (await host.save(data, name, startRevision !== revision)) !== false;
-    } else await p.writeFile({ fileName: name });
-    if (ok && startRevision === revision) $('status').textContent = '✓ Đã xuất PPTX';
+    if (host) ok = savedAs(await host.save(data, name, startRevision !== revision, as));
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    }
+    if (ok && startRevision === revision) $('status').textContent = say('✓ Đã xuất PPTX');
     return ok;
   } catch (e) {
     if (snap) throw e;
-    alert('Lỗi lưu PPTX: ' + e.message);
+    alert(say('Lỗi lưu PPTX: {e}', { e: e.message }));
     return false;
   } finally {
     saving = false;
   }
+}
+
+const KIND_NAMES = { text: say('Hộp chữ'), image: say('Ảnh'), line: say('Đường kẻ'), ellipse: say('Hình elip'), table: say('Bảng'), chart: say('Biểu đồ') };
+/** Bổ sung vào tệp PptxGenJS vừa ghi những định dạng nó không hỗ trợ, và gộp chữ vào hình chứa nó */
+async function finishPptx(raw, drawn) {
+  const zip = await JSZip.loadAsync(raw);
+  for (const [i, items] of drawn.entries()) {
+    const path = `ppt/slides/slide${i + 1}.xml`, file = zip.file(path);
+    if (!file || !items.length) continue;
+    const doc = new DOMParser().parseFromString(await file.async('string'), 'application/xml');
+    const nodes = [];
+    for (const c of xmlAll(doc, 'cNvPr')) {
+      const m = /^gl-item-(\d+)$/.exec(c.getAttribute('name') || '');
+      if (!m) continue;
+      const k = Number(m[1]), o = items[k];
+      nodes[k] = c.parentNode.parentNode;
+      c.setAttribute('name', `${KIND_NAMES[o.type] || say('Hình')} ${k + 1}`);
+      if (o.type !== 'table' && o.type !== 'chart') finishItem(nodes[k], o);
+    }
+    items.forEach((o, k) => {
+      const t = items[k + 1];
+      if (o.type === 'image' || o.link || !t || t.type !== 'text' || !samePair(o, t) || !nodes[k] || !nodes[k + 1]) return;
+      if (['x', 'y', 'w', 'h', 'rot'].some((x) => Math.abs((o[x] || 0) - (t[x] || 0)) > 0.5) || t.fillColor || t.strokeColor || t.link) return;
+      mergeText(nodes[k], nodes[k + 1]);
+    });
+    zip.file(path, new XMLSerializer().serializeToString(doc));
+  }
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 
 async function readPptx(data) {
@@ -2899,21 +3143,121 @@ async function readPptx(data) {
   return res.slides;
 }
 
+const PHOTO_TYPES = /^image\/(png|jpeg|webp|gif|svg\+xml)$/i;
+/** Đọc tệp ảnh: { data, w, h } với kích thước gốc, null nếu không phải ảnh dùng được */
+async function readPhoto(f) {
+  if (!f || !PHOTO_TYPES.test(f.type)) return null;
+  const data = await new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = no;
+    r.readAsDataURL(f);
+  });
+  const img = new Image();
+  img.src = data;
+  await img.decode();
+  return { data, w: img.width || 480, h: img.height || 320 };
+}
+async function addPhoto(f) {
+  const p = await readPhoto(f);
+  if (!p) return;
+  const k = Math.min(1, 960 / p.w, 600 / p.h), w = p.w * k, h = p.h * k;
+  add({ type: 'image', data: p.data, x: (1280 - w) / 2, y: (720 - h) / 2, w, h });
+}
 $('photo').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (!f || !/^image\/(png|jpeg|webp|gif|svg\+xml)$/i.test(f.type)) return;
-  const reader = new FileReader();
-  reader.onload = async () => {
-    const img = new Image();
-    img.src = reader.result;
-    await img.decode();
-    const k = Math.min(1, 960 / (img.width || 960), 600 / (img.height || 600)),
-      w = (img.width || 480) * k,
-      h = (img.height || 320) * k;
-    add({ type: 'image', data: reader.result, x: (1280 - w) / 2, y: (720 - h) / 2, w, h });
+  addPhoto(f);
+};
+/** Đổi ảnh: giữ tâm, bề rộng và mọi kiểu đã đặt; chiều cao theo tỉ lệ ảnh mới */
+function replacePicture(o) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = $('photo').accept;
+  inp.onchange = async () => {
+    const p = await readPhoto(inp.files[0]);
+    if (!p || !slide().items.includes(o)) return;
+    change(() => {
+      const h = (o.w * p.h) / p.w, k = Math.min(1, 700 / h), w = o.w * k;
+      Object.assign(o, { data: p.data, x: o.x + (o.w - w) / 2, y: o.y + (o.h - h * k) / 2, w, h: h * k });
+      delete o.crop;
+      syncPartner(o);
+    });
   };
-  reader.readAsDataURL(f);
+  inp.click();
+}
+function savePicture(o) {
+  const a = document.createElement('a'), ext = /^data:image\/([a-z]+)/i.exec(o.data)?.[1] || 'png';
+  a.href = o.data;
+  a.download = `anh-trang-${index + 1}.${ext === 'jpeg' ? 'jpg' : ext}`;
+  a.click();
+}
+
+// ───────── Bộ nhớ tạm ─────────
+// Đối tượng sao chép giữ trong app; bộ nhớ tạm của máy chỉ nhận một dấu nhận biết và phần chữ, để biết lần sao chép nào mới hơn.
+const CLIP_TYPE = 'application/x-gl-slide-item';
+function copyItem(e) {
+  const o = item();
+  if (!o) return;
+  clip = { id: String(Math.random()), item: null, list: [] };
+  clip.list = withPartner(o).map(cloneItem);
+  clip.item = clip.list[0];
+  const words = clip.words = textOf(o)?.value || '';
+  if (e?.clipboardData) {
+    e.clipboardData.setData(CLIP_TYPE, clip.id);
+    if (words) e.clipboardData.setData('text/plain', words);
+  } else {
+    // Từ menu chuột phải: phát lệnh sao chép để cùng đi qua một đường
+    const once = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); ev.clipboardData.setData(CLIP_TYPE, clip.id); if (words) ev.clipboardData.setData('text/plain', words); };
+    document.addEventListener('copy', once, { capture: true, once: true });
+    document.execCommand('copy');
+    document.removeEventListener('copy', once, { capture: true });
+  }
+}
+function pasteClip() {
+  if (clip) pasteObject(clip.item, clip.list);
+}
+function pasteWords(words) {
+  const v = words.replace(/\r\n?/g, '\n').trim();
+  if (!v) return;
+  const th = themeOf(), o = text(v, 240, 260, 800, Math.min(420, 60 + v.split('\n').length * 40), 28, th.text);
+  if (th.font !== 'Arial') o.font = th.font;
+  add(o);
+}
+const typing = (t) => t instanceof Element && (t.isContentEditable || t.matches('input,textarea,select'));
+const idle = (e) => !$('show').hidden || printPreview || typing(e.target) || typing(document.activeElement) || document.body.classList.contains('view-mode');
+document.addEventListener('copy', (e) => { if (!idle(e) && item()) { e.preventDefault(); copyItem(e); } });
+document.addEventListener('cut', (e) => { if (!idle(e) && item()) { e.preventDefault(); copyItem(e); remove(); } });
+document.addEventListener('paste', (e) => {
+  if (idle(e)) return;
+  e.preventDefault();
+  const d = e.clipboardData, photo = [...(d?.files || [])].find((f) => PHOTO_TYPES.test(f.type)), words = d?.getData('text/plain') || '';
+  if (clip && d?.getData(CLIP_TYPE) === clip.id) pasteClip();
+  else if (photo) addPhoto(photo);
+  else if (words.trim()) pasteWords(words);
+  else pasteClip();
+});
+/** Dán từ menu chuột phải */
+async function pasteAny() {
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      const type = it.types.find((t) => PHOTO_TYPES.test(t));
+      if (type) { await addPhoto(await it.getType(type)); return; }
+    }
+  } catch {}
+  let words = '';
+  try { words = await navigator.clipboard.readText(); } catch {}
+  if (words.trim() && words !== clip?.words) pasteWords(words);
+  else pasteClip();
+}
+// Thả tệp ảnh vào trang
+$('desk').ondragover = (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); };
+$('desk').ondrop = (e) => {
+  const f = [...e.dataTransfer.files].find((x) => PHOTO_TYPES.test(x.type));
+  if (!f) return;
+  e.preventDefault();
+  e.stopPropagation();
+  addPhoto(f);
 };
 
 $('file').onchange = async (e) => {
@@ -2928,7 +3272,7 @@ $('file').onchange = async (e) => {
       selected = -1;
     });
   } catch {
-    alert('Không đọc được tệp PPTX');
+    alert(say('Không đọc được tệp PPTX'));
   }
 };
 
@@ -2944,9 +3288,9 @@ function findVisibleSlide(from, step) {
 function updateShowHud(status) {
   const info = $('show-info');
   if (!info) return;
-  const base = `Trang ${playing + 1} / ${deck.slides.length}`;
-  if (status?.totalWaves) info.textContent = `${base} · Hiệu ứng ${status.wave}/${status.totalWaves}`;
-  else if (status?.hasTriggers) info.textContent = `${base} · Nhấp nút tương tác`;
+  const base = say('Trang {a} / {b}', { a: playing + 1, b: deck.slides.length });
+  if (status?.totalWaves) info.textContent = say('{page} · Hiệu ứng {a}/{b}', { page: base, a: status.wave, b: status.totalWaves });
+  else if (status?.hasTriggers) info.textContent = say('{page} · Nhấp nút tương tác', { page: base });
   else info.textContent = base;
 }
 
@@ -2989,10 +3333,10 @@ function updatePresenter() {
   if (next >= 0) paint(box, deck.slides[next], z, false);
   else {
     box.replaceChildren();
-    el('div', box, 'pv-end').textContent = 'Hết bài trình chiếu';
+    el('div', box, 'pv-end').textContent = say('Hết bài trình chiếu');
   }
-  $('pv-next-label').textContent = next >= 0 ? `Trang kế tiếp (${next + 1} / ${deck.slides.length})` : 'Trang kế tiếp';
-  $('pv-notes').textContent = deck.slides[playing].notes?.trim() || 'Trang này chưa có ghi chú.';
+  $('pv-next-label').textContent = next >= 0 ? say('Trang kế tiếp ({a} / {b})', { a: next + 1, b: deck.slides.length }) : say('Trang kế tiếp');
+  $('pv-notes').textContent = deck.slides[playing].notes?.trim() || say('Trang này chưa có ghi chú.');
   tickPresenter();
 }
 
@@ -3009,6 +3353,64 @@ function showBack() {
   if (prev >= 0) present(prev, false);
 }
 
+// ───────── Con trỏ laser và menu chuột phải khi trình chiếu ─────────
+const laser = createLaser($('show'), {
+  skip: '#show-hud,#presenter,#show-menu',
+  onChange() {
+    laserHud();
+    if (tab === 6 && $('show').hidden) toolbar();
+  },
+});
+/** Ba chấm chọn màu laser, dùng ở thẻ Trình chiếu, thanh góc trái và menu chuột phải */
+function laserColors(box, after = () => {}) {
+  for (const [id, [color, name]] of Object.entries(LASERS)) {
+    const b = el('button', box, 'laser-c' + (laser.color === id ? ' on' : ''));
+    b.style.setProperty('--laser', color);
+    b.title = say('Laser màu {c}', { c: name.toLowerCase() });
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', String(laser.color === id));
+    b.onclick = () => { laser.setColor(id); after(); };
+  }
+}
+function laserHud() {
+  const b = $('show-laser'), box = $('show-laser-colors');
+  b.classList.toggle('on', laser.on);
+  b.setAttribute('aria-pressed', String(laser.on));
+  box.hidden = !laser.on;
+  box.replaceChildren();
+  if (laser.on) laserColors(box);
+}
+const closeShowMenu = () => $('show-menu')?.remove();
+function openShowMenu(e) {
+  e.preventDefault();
+  closeShowMenu();
+  if (e.target.closest('#show-hud,#presenter')) return;
+  // Nằm trong #show vì khi toàn màn hình chỉ phần tử này được vẽ
+  const m = el('div', $('show'), 'sl-ctx');
+  m.id = 'show-menu';
+  const add = (icon, label, key, fn) => {
+    const b = el('button', m, 'sl-ctx-item');
+    el('span', b, 'sl-ctx-ico').textContent = icon;
+    el('span', b).textContent = label;
+    el('span', b, 'sl-ctx-key').textContent = key;
+    b.onclick = () => { closeShowMenu(); fn(); };
+  };
+  add('›', say('Tiếp'), '→', showAdvance);
+  add('‹', say('Trước'), '←', showBack);
+  el('div', m, 'sl-ctx-sep');
+  add(laser.on ? '✓' : '', say('Con trỏ laser'), 'Ctrl+L', () => laser.set(!laser.on));
+  const row = el('div', m, 'sl-ctx-paste');
+  el('span', row).textContent = say('Màu laser');
+  laserColors(el('div', row, 'laser-colors'), () => { closeShowMenu(); laser.set(true); });
+  el('div', m, 'sl-ctx-sep');
+  add('✕', say('Kết thúc trình chiếu'), 'Esc', stopShow);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, e.clientX)) + 'px';
+  m.style.top = Math.max(8, Math.min(innerHeight - r.height - 8, e.clientY)) + 'px';
+}
+$('show').oncontextmenu = openShowMenu;
+$('show-laser').onclick = () => laser.set(!laser.on);
+
 function start(i, presenter = false) {
   unlockAudio();
   stopPreview();
@@ -3023,7 +3425,10 @@ function start(i, presenter = false) {
   }
   const initial = findVisibleSlide(i, 1);
   playing = initial >= 0 ? initial : 0;
+  ui.hideBar();
   $('show').hidden = false;
+  window.focus(); // F5 bấm khi con trỏ bàn phím còn ở khung app (vừa chuyển thẻ): phím mũi tên, Ctrl+L phải tới màn hình chiếu
+  laser.begin();
   present(playing, true);
   $('show').requestFullscreen?.().catch(() => {});
 }
@@ -3033,7 +3438,10 @@ function stopShow() {
   showRunner?.destroy();
   showRunner = null;
   $('show').hidden = true;
+  closeShowMenu();
+  laser.end();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  ui.placeBar();
 }
 
 document.onfullscreenchange = () => {
@@ -3041,7 +3449,9 @@ document.onfullscreenchange = () => {
 };
 $('show').onclick = (e) => {
   unlockAudio();
-  if (e.target.closest('#show-hud') || e.target.closest('#presenter')) return;
+  if (e.target.closest('#show-hud,#presenter,#show-menu')) return;
+  // Menu đang mở: bấm ra ngoài chỉ đóng menu
+  if ($('show-menu')) return closeShowMenu();
   showAdvance();
 };
 $('show-hud').onclick = (e) => e.stopPropagation();
@@ -3059,9 +3469,11 @@ $('play').onclick = () => start(index);
 $('export').onclick = exportPptx;
 
 document.addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('.sl-ctx,.sl-pop')) closePopovers();
+  // Đang chiếu: để cú bấm (click) đóng menu, nếu không cú bấm đó sẽ sang trang
+  if ($('show').hidden && !e.target.closest('.sl-ctx,.sl-pop')) closePopovers();
 });
 window.addEventListener('resize', closePopovers);
+$('desk').addEventListener('scroll', () => ui.placeBar());
 
 document.onkeydown = (e) => {
   const k = e.key.toLowerCase(),
@@ -3080,7 +3492,9 @@ document.onkeydown = (e) => {
   if (!$('show').hidden) {
     unlockAudio();
     e.preventDefault();
-    if (k === 'escape') stopShow();
+    if (k === 'escape') { if ($('show-menu')) closeShowMenu(); else stopShow(); return; }
+    if (ctrl && k === 'l') { if (!e.repeat) laser.set(!laser.on); return; }
+    closeShowMenu();
     if (['arrowright', 'arrowdown', ' ', 'enter', 'pagedown'].includes(k)) showAdvance();
     if (['arrowleft', 'arrowup', 'pageup'].includes(k)) showBack();
     return;
@@ -3097,7 +3511,7 @@ document.onkeydown = (e) => {
   }
   if (ctrl && (k === 'p' || k === 'f2')) {
     e.preventDefault();
-    openPrintPreview();
+    requestPrint();
     return;
   }
   if (k === 'f5') {
@@ -3118,17 +3532,14 @@ document.onkeydown = (e) => {
     toolbar();
     return;
   }
-  if (ctrl && k === 'v' && clip) {
-    e.preventDefault();
-    pasteObject(clip);
-    return;
-  }
+  // Ctrl+C / X / V đi qua các sự kiện copy, cut, paste ở trên (dán được cả ảnh và chữ từ ứng dụng khác)
+  if (ctrl && ['c', 'x', 'v'].includes(k)) return;
   if (item()) {
     const o = item();
-    if (ctrl && ['c', 'x'].includes(k)) {
+    if (k === 'enter' || k === 'f2') {
       e.preventDefault();
-      clip = structuredClone(o);
-      if (k === 'x') remove();
+      if (o.type === 'text') editText(selected);
+      else if (['rect', 'ellipse'].includes(o.type)) typeInShape(o);
       return;
     }
     if (ctrl && o.type === 'text' && ['b', 'i', 'u'].includes(k)) {
@@ -3171,7 +3582,8 @@ document.onkeydown = (e) => {
   }
   if (k === 'delete') remove();
   if (k === 'escape') {
-    closePopovers();
+    // Đang mở bảng chọn thì chỉ đóng bảng, đối tượng vẫn được chọn
+    if (document.querySelector('.sl-pop,.sl-ctx')) { closePopovers(); return; }
     setPainter(null);
     selected = -1;
     render();
@@ -3211,7 +3623,45 @@ async function printSlides() {
   addEventListener('afterprint', done);
   setTimeout(() => print(), 50);
 }
-window.printSlides = () => (printPreview ? printSlides() : openPrintPreview());
+// Trong app: mọi lệnh In (nút In trên thanh Truy nhập Nhanh, Ctrl+P / Ctrl+F2) mở trang In của app
+// (Tệp > In: xem trước, chọn máy in, khổ giấy, số bản...), không gọi hộp thoại in của trình duyệt.
+// Mở riêng trang này trong trình duyệt (không có app): dùng khung xem trước bên dưới rồi in bằng trình duyệt.
+function requestPrint() {
+  if (!$('show').hidden) return;
+  if (host?.print) {
+    closePopovers();
+    document.activeElement?.blur?.();
+    host.print();
+  } else if (printPreview) printSlides();
+  else openPrintPreview();
+}
+window.printSlides = requestPrint;
+
+/* Các trang chiếu để app xem trước và in (không tính trang ẩn), mỗi trang là một nút .page đã vẽ xong.
+   Vẽ trong một khung có bố cục thật (chỉ ẩn bằng visibility) để chữ tự co và canh dọc đúng như trên màn hình.
+   App đặt mỗi trang vào shadow root riêng cùng với css dưới đây (app/src/slidePrint.ts), nên các thuộc tính trang
+   thừa hưởng từ bên ngoài (màu, phông chữ...) được ghi thẳng vào từng trang. */
+const PRINT_INHERITED = ['color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textAlign', 'direction'];
+window.slidePrintPages = () => {
+  const list = deck.slides.filter((s) => !s.hidden);
+  const stage = el('div', document.body);
+  stage.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:720px;overflow:hidden;visibility:hidden;pointer-events:none;z-index:-1';
+  const pages = list.map((s) => {
+    const box = el('div', stage);
+    box.style.cssText = 'position:absolute;left:0;top:0;width:1280px;height:720px';
+    const page = paint(box, s, 1, false);
+    const cs = getComputedStyle(page);
+    for (const k of PRINT_INHERITED) page.style[k] = cs[k];
+    page.style.transform = '';
+    // Ngôn ngữ của trang (chọn phông dự phòng, ngắt dòng) cũng đi theo từ thẻ <html> của trình soạn
+    if (document.documentElement.lang) page.lang = document.documentElement.lang;
+    page.querySelectorAll('img').forEach((im) => (im.loading = 'eager'));
+    return page;
+  });
+  stage.remove();
+  const css = [...document.querySelectorAll('style:not(#sl-print-style)')].map((x) => x.textContent).join('\n');
+  return { w: 1280, h: 720, css, pages, current: list.indexOf(slide()) + 1 };
+};
 
 /* Xem trước khi in: các trang chiếu sẽ in, có "‹ Trang X / Y ›" để biết đang xem trang nào */
 let printPreview = null;
@@ -3226,16 +3676,16 @@ function openPrintPreview() {
   if (!list.length) return;
   const ov = el('div', document.body, 'sl-pp');
   ov.setAttribute('role', 'dialog');
-  ov.setAttribute('aria-label', 'Xem trước khi in');
+  ov.setAttribute('aria-label', say('Xem trước khi in'));
   const bar = el('div', ov, 'sl-pp-bar');
-  el('b', bar).textContent = 'Xem trước khi in';
-  el('span', bar, 'sl-pp-note').textContent = list.length < deck.slides.length ? `${list.length} trang (bỏ qua trang đã ẩn)` : `${list.length} trang`;
+  el('b', bar).textContent = say('Xem trước khi in');
+  el('span', bar, 'sl-pp-note').textContent = list.length < deck.slides.length ? say('{n} trang (bỏ qua trang đã ẩn)', { n: list.length }) : say('{n} trang', { n: list.length });
   el('span', bar, 'sl-pp-spacer');
   const printBtn = el('button', bar, 'sl-pp-primary');
   printBtn.textContent = 'In (Ctrl+P)';
   printBtn.onclick = () => printSlides();
   const closeBtn = el('button', bar);
-  closeBtn.textContent = 'Đóng';
+  closeBtn.textContent = say('Đóng');
   closeBtn.onclick = closePrintPreview;
   const body = el('div', ov, 'sl-pp-body');
   const z = Math.max(0.2, Math.min(0.75, (body.clientWidth - 64) / 1280));
@@ -3249,15 +3699,15 @@ function openPrintPreview() {
   const foot = el('div', ov, 'sl-pp-foot');
   const prev = el('button', foot, 'sl-pp-nav');
   prev.textContent = '‹';
-  prev.title = 'Trang trước';
-  el('span', foot).textContent = 'Trang';
+  prev.title = say('Trang trước');
+  el('span', foot).textContent = say('Trang');
   const input = el('input', foot);
-  input.setAttribute('aria-label', 'Trang');
+  input.setAttribute('aria-label', say('Trang'));
   input.size = String(list.length).length;
   el('span', foot).textContent = '/ ' + list.length;
   const next = el('button', foot, 'sl-pp-nav');
   next.textContent = '›';
-  next.title = 'Trang sau';
+  next.title = say('Trang sau');
   const state = { page: 1, total: list.length };
   const show = () => {
     input.value = String(state.page);
@@ -3294,11 +3744,16 @@ function openPrintPreview() {
   printBtn.focus();
 }
 window.startSlideShow = (fromCurrent) => start(fromCurrent ? index : 0);
-window.openFileTab = () => {
-  tab = 0;
-  toolbar();
-};
+// Trong app: nút Tệp mở trang Tệp của app, giống Văn bản, Bảng tính, PDF... (Lưu, Lưu Như, Mở, Thông tin, In, Tùy chọn).
+// Mở riêng trang này trong trình duyệt và app di động (không có trang Tệp): thẻ Tệp hiện các nút trên thanh công cụ như các thẻ khác.
+function openFile() {
+  stopPreview();
+  closePopovers();
+  document.activeElement?.blur?.();
+  host.fileTab.open();
+}
 window.saveSlides = () => exportPptx();
+window.saveSlidesAs = (name, to) => exportPptx(false, { name, to });
 // Thanh Truy nhập Nhanh của app (góc trái trên cùng) gọi Hoàn tác / Làm lại qua đây
 window.undoSlides = () => historyStep(undo, redo);
 window.redoSlides = () => historyStep(redo, undo);
@@ -3320,10 +3775,49 @@ function cleanRows(rows) {
 }
 function cleanChart(c) {
   const type = CHART_TYPES.some((x) => x.id === c.type) ? c.type : 'column';
-  const series = (Array.isArray(c.series) ? c.series : []).slice(0, 8).map((sr, i) => ({ name: String(sr?.name ?? `Chuỗi ${i + 1}`), values: (Array.isArray(sr?.values) ? sr.values : []).map((v) => Number(v) || 0) }));
+  const series = (Array.isArray(c.series) ? c.series : []).slice(0, 8).map((sr, i) => ({ name: String(sr?.name ?? say('Chuỗi {n}', { n: i + 1 })), values: (Array.isArray(sr?.values) ? sr.values : []).map((v) => Number(v) || 0) }));
   if (!series.length || !series[0].values.length) throw Error('A chart needs at least one series with values');
   const n = Math.max(...series.map((sr) => sr.values.length));
   return { type, title: String(c.title ?? ''), categories: Array.from({ length: n }, (_, i) => String(c.categories?.[i] ?? i + 1)), series };
+}
+
+/** Kiểu dáng do Trợ lý AI đặt (update_slide_item). Chữ nằm trong hình thì các thuộc tính này áp cho hình */
+function aiLook(o, a, s) {
+  const b = o.type === 'text' ? partnerOf(o, s.items) || o : o, image = b.type === 'image';
+  const hex = (c, name) => {
+    const v = String(c).toLowerCase();
+    if (!isHex(v)) throw Error(`${name} must be #rrggbb`);
+    return v;
+  };
+  const put = (k, v) => { if (v) b[k] = v; else delete b[k]; };
+  if (a.shape !== undefined && !['text', 'line', 'table', 'chart'].includes(b.type)) {
+    if (!SHAPES.some((x) => x.id === a.shape && !x.open)) throw Error('Unknown shape ' + a.shape);
+    setGeom(b, a.shape);
+  }
+  if (a.fill !== undefined && !image) {
+    const none = !a.fill || a.fill === 'none', c = none ? '' : hex(a.fill, 'fill');
+    if (b.type === 'text') put('fillColor', c);
+    else { b.color = c || 'transparent'; delete b.grad; }
+  }
+  if (a.gradient_to !== undefined && !image && b.type !== 'text') {
+    if (a.gradient_to) b.grad = makeGrad(isHex(b.color) ? b.color : '#1b8976', hex(a.gradient_to, 'gradient_to'), Number(a.gradient_angle ?? 135) || 0);
+    else delete b.grad;
+  }
+  if (a.transparency !== undefined && !['table', 'chart'].includes(b.type)) ui.setFade({ box: b }, clamp(Math.round(Number(a.transparency) || 0), 0, 100));
+  if (a.stroke_color !== undefined) {
+    if (a.stroke_color && a.stroke_color !== 'none') { b.strokeColor = hex(a.stroke_color, 'stroke_color'); b.strokeWidth ||= 2; }
+    else for (const k of ['strokeColor', 'strokeWidth', 'strokeDash', 'strokeOpacity']) delete b[k];
+  }
+  if (a.stroke_width !== undefined && b.strokeColor) b.strokeWidth = clamp(Number(a.stroke_width) || 1, 1, 60);
+  if (['solid', 'dashed', 'dotted'].includes(a.stroke_dash)) b.strokeDash = a.stroke_dash;
+  if (a.shadow !== undefined) put('shadow', SHADOWS[a.shadow] ? a.shadow : '');
+  if (a.glow !== undefined) put('glow', a.glow && a.glow !== 'none' ? hex(a.glow, 'glow') : '');
+  if (a.soft_edge !== undefined && b.type !== 'text') put('soft', clamp(Number(a.soft_edge) || 0, 0, 80));
+  if (a.reflection !== undefined) put('reflect', !!a.reflection);
+  if (!image) return;
+  if (a.brightness !== undefined) put('bright', clamp(Math.round(Number(a.brightness) || 0), -100, 100));
+  if (a.contrast !== undefined) put('contrast', clamp(Math.round(Number(a.contrast) || 0), -100, 100));
+  if (a.recolor !== undefined) put('recolor', { grayscale: 'gray', black_white: 'bw', sepia: SEPIA, none: '', '': '' }[a.recolor] ?? duoOf(hex(a.recolor, 'recolor')));
 }
 
 window.slidesAi = {
@@ -3354,10 +3848,18 @@ window.slidesAi = {
           ...(o.type === 'chart' ? { chart: o.chart } : {}),
           ...(o.link ? { link: o.link } : {}),
           ...(o.strokeColor ? { strokeColor: o.strokeColor } : {}),
+          ...(o.opacity != null && o.opacity < 1 ? { transparency: Math.round((1 - o.opacity) * 100) } : {}),
+          ...(o.fillColor ? { fill: o.fillColor } : {}),
+          ...(o.grad ? { gradient: o.grad } : {}),
+          ...(o.shadow ? { shadow: o.shadow } : {}),
+          ...(o.recolor ? { recolored: true } : {}),
+          ...(o.type === 'text' && partnerOf(o, s.items) ? { inside_shape: s.items.indexOf(partnerOf(o, s.items)) } : {}),
         })),
       };
     }),
   }),
+  /** Bản sao dữ liệu thô của các đối tượng trên một trang (dùng cho kiểm thử) */
+  rawItems: (n) => structuredClone(slideObj(n).items),
   goToSlide: (n) => go(n - 1),
   addSlide: ({ layout: kind = 'content', after_slide, bg, title, body, notes } = {}) => {
     const s = layout(kind === 'cover' ? 0 : kind === 'blank' ? 2 : 1);
@@ -3455,14 +3957,17 @@ window.slidesAi = {
     const s = slideObj(n);
     change(() => { s.notes = notes; });
   },
-  updateItem: ({ slide_number, item_index, text: val, x, y, w, h, size, color, bold, italic, underline, strike, align, valign, line_spacing, link, font, rotation, flip_h, flip_v, art, rows, chart }) => {
+  updateItem: ({ slide_number, item_index, text: val, x, y, w, h, size, color, bold, italic, underline, strike, align, valign, line_spacing, link, font, rotation, flip_h, flip_v, art, rows, chart, ...look }) => {
     const s = slideObj(slide_number);
     const o = s.items[item_index];
     if (!o) throw Error(`Item ${item_index} not found on slide ${slide_number}`);
     const k = ptScale(s);
     change(() => {
       const p = {};
-      if (color !== undefined) p.color = color;
+      if (color !== undefined) {
+        p.color = color;
+        if (o.type !== 'text') delete o.grad;
+      }
       if (bold !== undefined) p.bold = bold;
       if (italic !== undefined) p.italic = italic;
       if (underline !== undefined) p.underline = underline;
@@ -3499,6 +4004,9 @@ window.slidesAi = {
       if (rotation !== undefined && Number.isFinite(Number(rotation))) setRotation(o, rotation);
       if (flip_h !== undefined) { if (flip_h) o.flipH = true; else delete o.flipH; }
       if (flip_v !== undefined) { if (flip_v) o.flipV = true; else delete o.flipV; }
+      aiLook(o, look, s);
+      const mate = partnerOf(o, s.items);
+      if (mate) for (const q of ['x', 'y', 'w', 'h', 'rot', 'flipH', 'flipV']) { if (o[q] === undefined) delete mate[q]; else mate[q] = o[q]; }
     });
   },
   addText: ({ slide_number, text: val, x = 80, y = 200, w = 1120, h = 140, size = 28, color = '#153c36', bold = false, italic = false, align = 'left' }) => {
@@ -3650,12 +4158,13 @@ window.setViewZoom = (zoom) => {
 window.initSlides = async (name, data, callbacks) => {
   host = callbacks;
   $('aiBtn').hidden = !host?.toggleAi;
+  if (host?.fileTab) $('tabs').firstElementChild.textContent = host.fileTab.label;
   if (data) {
     deck.slides = await readPptx(data);
-    $('status').textContent = 'Bản sao · Có thể mất định dạng phức tạp';
+    $('status').textContent = say('Bản sao · Có thể mất định dạng phức tạp');
   }
-  const stem = name.replace(/\.[^.]+$/, '').replace(/(\s*-\s*Bản sao)+$/i, '');
-  deck.name = stem + (data ? ' - Bản sao' : '');
+  const stem = name.replace(/\.[^.]+$/, '').replace(/(\s*-\s*(Bản sao|Copy))+$/i, '');
+  deck.name = stem + (data ? ' - ' + say('Bản sao') : '');
   render();
   $('frame').style.visibility = 'visible';
   document.body.inert = false;

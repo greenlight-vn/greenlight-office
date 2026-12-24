@@ -202,7 +202,7 @@
   html:not([data-theme]) .bs-nav { background: #f3f4f7; }
   :root .bs-nav { border-right: 1px solid var(--m-stroke-soft); }
   :root .bs-item { margin: 1px 8px; padding: 8px 10px; border: 0; border-radius: var(--m-r); position: relative; transition: background-color .12s; }
-  :root .bs-item:not(.on):hover { background: var(--m-hover); }
+  :root .bs-item:not(.on):not(:disabled):hover { background: var(--m-hover); }
   :root .bs-item.on { background: var(--m-sel); color: var(--text); font-weight: 600; }
   :root .bs-item.on:hover { filter: none; }
   :root .bs-item.on svg { color: var(--accent); }

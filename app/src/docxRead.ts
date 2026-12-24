@@ -2,6 +2,7 @@
 // phông/cỡ/màu chữ (kể cả phông theo theme), kiểu đoạn, căn lề, khoảng cách, thụt lề, giãn dòng,
 // danh sách (giữ ký hiệu gạch đầu dòng), bảng (lưới cột, gộp ô, viền, lề ô, nền, căn dọc theo kiểu bảng),
 // ảnh (cả ảnh trôi nổi), hộp văn bản, liên kết, trường (số trang...), ngắt trang. Không cần máy chủ.
+import { safeFont, safeHex, safeHref } from './safeHtml';
 import { orderAnchored, readAnchor } from './imgWrap';
 import JSZip from 'jszip';
 
@@ -72,18 +73,19 @@ function readRP(rPr: El, theme: { minor: string; major: string }): RP {
   const fonts = kid(rPr, 'rFonts');
   const themeFont = at(fonts, 'asciiTheme') ?? at(fonts, 'hAnsiTheme');
   const font = at(fonts, 'ascii') ?? at(fonts, 'hAnsi') ?? (themeFont ? (themeFont.startsWith('major') ? theme.major : theme.minor) : null);
-  const color = at(kid(rPr, 'color'), 'val');
-  const shd = at(kid(rPr, 'shd'), 'fill');
+  // Tên phông và màu trong tệp đi thẳng vào HTML/CSS (kể cả lúc in): chỉ nhận giá trị hợp lệ
+  const color = safeHex(at(kid(rPr, 'color'), 'val'));
+  const shd = safeHex(at(kid(rPr, 'shd'), 'fill'));
   const u = kid(rPr, 'u');
   return def({
     b: onOff(kid(rPr, 'b')), i: onOff(kid(rPr, 'i')),
     u: u ? at(u, 'val') !== 'none' : undefined,
     strike: onOff(kid(rPr, 'strike')) ?? onOff(kid(rPr, 'dstrike')),
-    color: color && color !== 'auto' ? `#${color}` : undefined,
+    color: color ? `#${color}` : undefined,
     hl: at(kid(rPr, 'highlight'), 'val') ?? undefined,
     shd: shd && shd !== 'auto' ? `#${shd}` : undefined,
     size: num(at(kid(rPr, 'sz'), 'val')) !== undefined ? num(at(kid(rPr, 'sz'), 'val'))! / 2 : undefined,
-    font: font || undefined,
+    font: (font && safeFont(font)) || undefined,
     vert: at(kid(rPr, 'vertAlign'), 'val') ?? undefined,
     caps: onOff(kid(rPr, 'caps')), vanish: onOff(kid(rPr, 'vanish')),
     scale: num(at(kid(rPr, 'w'), 'val')), spacing: num(at(kid(rPr, 'spacing'), 'val')),
@@ -107,8 +109,8 @@ function readBorders(el: El): Borders {
     const val = at(e, 'val') ?? 'single';
     if (val === 'nil' || val === 'none') { b[name] = 'none'; continue; }
     const px = Math.max(1, Math.round(((num(at(e, 'sz')) ?? 4) / 8) * 1.333));
-    const c = at(e, 'color');
-    const color = c && c !== 'auto' ? `#${c}` : '#000000';
+    const c = safeHex(at(e, 'color'));
+    const color = c ? `#${c}` : '#000000';
     b[name] = val === 'double' ? `${Math.max(3, px * 3)}px double ${color}` : `${px}px ${val === 'dotted' ? 'dotted' : val.startsWith('dash') ? 'dashed' : 'solid'} ${color}`;
   }
   return b;
@@ -155,7 +157,7 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
   const theme = { minor: 'Calibri', major: 'Calibri Light' };
   if (themeX) {
     const face = (n: string) => themeX.getElementsByTagNameNS(A, n)[0]?.getElementsByTagNameNS(A, 'latin')[0]?.getAttribute('typeface');
-    theme.minor = face('minorFont') || theme.minor; theme.major = face('majorFont') || theme.major;
+    theme.minor = safeFont(face('minorFont') || '') || theme.minor; theme.major = safeFont(face('majorFont') || '') || theme.major;
   }
 
   // ----- Kiểu -----
@@ -338,7 +340,7 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
     if (kid(el, 'noFill', A)) return null;
     const sf = kid(el, 'solidFill', A);
     if (!sf) return undefined;
-    const rgb = kid(sf, 'srgbClr', A)?.getAttribute('val');
+    const rgb = safeHex(kid(sf, 'srgbClr', A)?.getAttribute('val'));
     if (rgb) return `#${rgb}`;
     const sc = kid(sf, 'schemeClr', A)?.getAttribute('val');
     return sc === 'bg1' || sc === 'lt1' ? '#ffffff' : sc === 'tx1' || sc === 'dk1' ? '#000000' : undefined;
@@ -365,7 +367,7 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
       const auto = !!kid(bodyPr, 'spAutoFit', A);
       const pos = placeOf(an);
       ctx.frames.push(`<div data-textframe data-wrap="${an.wrap}" data-side="${pos.side}" data-ox="${pos.x}" data-oy="${pos.y}" data-dist="${an.dist.join(' ')}" data-w="${w}" data-h="${h}"`
-        + ` data-inset="${ins.join(' ')}"${fill ? ` data-fill="${fill}"` : ''}${line ? ` data-line="${line}"` : ''}${va !== 't' ? ` data-valign="${va}"` : ''}${auto ? ' data-autofit' : ''}>${inner || '<p></p>'}</div>`);
+        + ` data-inset="${ins.join(' ')}"${fill ? ` data-fill="${fill}"` : ''}${line ? ` data-line="${line}"` : ''}${va !== 't' ? ` data-valign="${escA(va)}"` : ''}${auto ? ' data-autofit' : ''}>${inner || '<p></p>'}</div>`);
     }
   }
 
@@ -435,7 +437,7 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
         case 'del': case 'moveFrom': { const h = inlines(c, base, ctx, field, stats); if (h) out += `<del class="gl-del"${revAttr(c)}>${h}</del>`; break; }
         case 'hyperlink': {
           const id = c.getAttributeNS(R, 'id') ?? c.getAttribute('r:id');
-          const href = id ? rels.get(id)?.target : undefined;
+          const href = id ? safeHref(rels.get(id)?.target ?? '') : '';
           const inner = inlines(c, base, ctx, field, stats);
           out += href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer nofollow">${inner}</a>` : inner;
           break;
@@ -628,9 +630,9 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
         const ws = grid.slice(c.start, c.start + c.span).map((w) => Math.max(10, Math.round(w)));
         const style = [cs];
         const va = at(kid(tcPr, 'vAlign'), 'val');
-        if (va) style.push(`vertical-align: ${va === 'center' ? 'middle' : va}`);
-        const fill = at(kid(tcPr, 'shd'), 'fill');
-        if (fill && fill !== 'auto') style.push(`background-color: #${fill}`);
+        if (va === 'center' || va === 'top' || va === 'bottom') style.push(`vertical-align: ${va === 'center' ? 'middle' : va}`);
+        const fill = safeHex(at(kid(tcPr, 'shd'), 'fill'));
+        if (fill) style.push(`background-color: #${fill}`);
         const noBorder = Object.values(edge).every((e) => e === 'none');
         const tdir = at(kid(tcPr, 'textDirection'), 'val');
         const dirAttr = tdir === 'tbRl' || tdir === 'btLr' || tdir === 'tbRlV' ? ` data-dir="${tdir === 'btLr' ? 'btLr' : 'tbRl'}"` : '';

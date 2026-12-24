@@ -17,7 +17,9 @@ import type { SlidesAiApi } from './aiSlides';
 import { t, lang, setLang, dateLocale, type Lang } from './i18n';
 import { OpenProgress, clearOpenStart, markOpenStart } from './openProgress';
 import { UpdateCenter } from './UpdateCenter';
-import { combo, forwardKeys, RELOAD_KEYS, shortcutGroups } from './shortcuts';
+import { DocTabs } from './DocTabs';
+import { FIRST_DOCS, nextSeq, useTabWindows } from './tabWindows';
+import { combo, forwardKeys, PRINT_KEYS, RELOAD_KEYS, shortcutGroups } from './shortcuts';
 /** Đang chạy trong app Windows (WebView2): F5 / Ctrl+R sẽ tải lại cả app nên bị chặn */
 const IN_SHELL = /GreenLightOffice\//.test(navigator.userAgent);
 const AiPanel = lazy(() => import('./AiPanel').then((m) => ({ default: m.AiPanel })));
@@ -26,17 +28,19 @@ import { SHARE_APPS, canSystemShare, systemShare, shareTo, type ShareApp } from 
 import type { SheetPrintOpts } from './xlsxExtras';
 import { wheelZoom } from './zoom';
 import { usePageTracker, scrollToPage, PageIndicator, type PageState } from './pageIndicator';
-import { pagesToPdf, printPages, type PrintPages, CAN_NATIVE_PDF, getChosenPrinter, printTo, layoutPages, selectPages, fitToPrinter, printerPaperFor, printDpi, type Printer, DIRECT_PDF, preferDirect, setPreferDirect, printPdfDirect, directReason } from './print';
+import { pagesToPdf, printPages, type PrintPages, CAN_NATIVE_PDF, printTo, layoutPages, selectPages, fitToPrinter, printerPaperFor, printDpi, type Printer, DIRECT_PDF, preferDirect, setPreferDirect, printPdfDirect, directReason } from './print';
 import { PrintCard, PrinterSection, SettingsSection, usePrintSetup, usePrinters, chosenPages, SCALE_ICON, ORIENT_ICONS } from './printUi';
+import { slidePages, dropSlidePages, type SlidePrint } from './slidePrint';
 import { CAN_EDIT, IS_MOBILE_APP, fitPageZoom, mobileHas, mobilePost, rotateScreen } from './mobile';
 import { MobileBottomBar, MobileIcon, MobileTopBar, usePinchZoom } from './mobileUi';
-import { CURRENT_VERSION, HAS_CUSTOM_FRAME, IS_DESKTOP, PLATFORM, SHELL_VERSION, WEB_VERSION, BUILD_DATE, COMPANY, SOURCE_URL, fetchLatest, updateKind, cmpVer, sendFeedback } from './update';
+import { CURRENT_VERSION, HAS_CUSTOM_FRAME, IS_DESKTOP, PLATFORM, SHELL_VERSION, WEB_VERSION, BUILD_DATE, COMPANY, SOURCE_URL, fetchLatest, updateKind, cmpVer, sendFeedback, getChannel, setChannel, askUpdate, canGoBack, type Release } from './update';
 import './App.css';
 import { THEMES, getTheme, setTheme, type ThemeId } from './theme';
-import { HAS_DISK, HAS_PICK, pickSavePath, dirName, AUTOSAVE_MS, saveOut, setDocPath, docPath, registerSaver, saverOf, markChanged, autosaveRun, forgetDoc, openDialogNative, openPathNative, closeAppNow, autosaveLeftovers, autosaveRead, autosaveDelete, autosaveOpenFolder, getAutosave, setAutosave, AUTOSAVE_DIR, type AutosaveFile } from './disk';
+import { HAS_DISK, HAS_PICK, pickSavePath, dirName, AUTOSAVE_MS, saveOut, setDocPath, docPath, registerSaver, saverOf, markChanged, autosaveRun, forgetDoc, handOverDoc, openDialogNative, openPathNative, closeAppNow, autosaveLeftovers, autosaveRead, autosaveDelete, autosaveOpenFolder, getAutosave, setAutosave, AUTOSAVE_DIR, type AutosaveFile } from './disk';
 import { HomeDashboard } from './HomeDashboard';
-import { OnlyofficeDoc, useOnlyoffice, isOoWriter, ooInfo, OO_BASE } from './onlyoffice';
-import { opensForEditing, warmUpEditors } from './openMode';
+import { OnlyofficeDoc, useOnlyoffice, isOoWriter, ooInfo, prepareWriter, OO_BASE } from './onlyoffice';
+import { opensForEditing, warmUpEditors, warmUpFor } from './openMode';
+import { parseSheet } from './sheetParse';
 
 // Trình soạn thảo khá nặng: chỉ tải khi người dùng thật sự sửa/tạo tài liệu
 const SheetEditor = lazy(() => import('./editors').then((m) => ({ default: m.SheetEditor })));
@@ -49,6 +53,12 @@ export interface OpenDoc {
   mode: 'view' | 'edit'; dirty?: boolean; loading?: boolean; openAi?: boolean;
   /** Mở thẳng vào trình soạn (không qua dạng xem trước): trình soạn không mở được thì lặng lẽ quay về dạng xem */
   direct?: boolean;
+  /** Số thứ tự tạo (nextSeq): vùng tài liệu xếp theo số này, không theo thứ tự thẻ, để đổi chỗ thẻ không làm khung soạn thảo nạp lại */
+  seq: number;
+  /** Đang được chuyển sang cửa sổ khác: thẻ tạm ẩn, cửa sổ kia nhận xong mới bỏ hẳn (tabWindows.ts) */
+  moving?: boolean;
+  /** Nhận từ cửa sổ khác lúc còn thay đổi chưa lưu: nội dung này chưa có trên đĩa */
+  carryDirty?: boolean;
 }
 let newCounter = 1;
 
@@ -136,13 +146,15 @@ export const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b
 
 /* ======================================================================= */
 export default function App() {
-  const [docs, setDocs] = useState<OpenDoc[]>([]);
-  const [active, setActive] = useState<string>('home');
+  // Cửa sổ mở ra để nhận một thẻ kéo từ cửa sổ khác thì có sẵn thẻ chờ ngay từ đầu (FIRST_DOCS)
+  const [docs, setDocs] = useState<OpenDoc[]>(FIRST_DOCS);
+  const [active, setActive] = useState<string>(FIRST_DOCS[0]?.id ?? 'home');
   const [recent, setRecent] = useState<RecentItem[]>(listRecent());
   const [toast, setToast] = useState('');
   const [dragging, setDragging] = useState(false);
   const [qatEl, setQatEl] = useState<HTMLDivElement | null>(null);
-  const [winMax, setWinMax] = useState(true);
+  // Vỏ báo sẵn cửa sổ đang phóng to hay không (cửa sổ tách ra từ một thẻ thì không phóng to)
+  const [winMax, setWinMax] = useState(() => (window as unknown as { __GL_MAXIMIZED__?: boolean }).__GL_MAXIMIZED__ !== false);
   const showWinCtrls = HAS_CUSTOM_FRAME || (import.meta.env.DEV && new URLSearchParams(location.search).has('frame'));
   const winCmd = (type: string) => {
     const wv = (window as unknown as { chrome?: { webview?: { postMessage(m: string): void } } }).chrome?.webview;
@@ -154,7 +166,8 @@ export default function App() {
 
   const flash = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(''), 3500); }, []);
 
-  // Tệp đang mở / đang nạp theo tên: mở lại cùng tên chỉ chuyển sang thẻ đã có (tránh mở trùng khi ấn liên tiếp)
+  // Tệp đang mở / đang nạp: mở lại đúng tệp đó chỉ chuyển sang thẻ đã có (tránh mở trùng khi ấn liên tiếp).
+  // Có đường dẫn thì so đường dẫn: hai tệp trùng tên ở hai thư mục là hai tệp, phải mở được cả hai.
   const opening = useRef(new Set<string>());
   const openPending = useCallback(async (
     name: string,
@@ -163,10 +176,14 @@ export default function App() {
   ) => {
     const fmt = formatOf(name);
     if (!fmt) { flash(t('Unsupported file type: "{name}"', { name })); return; }
-    const key = name.toLowerCase();
-    const open = docsRef.current.find((d) => d.name.toLowerCase() === key);
+    const key = (opts?.path ?? name).toLowerCase();
+    const open = docsRef.current.find((d) => {
+      const p = docPath(d.id);
+      return p && opts?.path ? p.toLowerCase() === key : d.name.toLowerCase() === name.toLowerCase() && !d.loading;
+    });
     if (open || opening.current.has(key)) {
-      if (open) setActive(open.id);
+      // Thẻ đang trên đường sang cửa sổ khác (đang ẩn) thì không bật lên
+      if (open && !open.moving) setActive(open.id);
       flash(t('"{name}" is already open', { name }));
       return;
     }
@@ -175,9 +192,11 @@ export default function App() {
     const tempId = `load:${key}:${Date.now()}`;
     // App di động: mọi tệp mở ở chế độ xem trước, bấm Chỉnh sửa mới vào trình soạn (kể cả bảng tính)
     const mode = fmt.engine === 'sheet' && !IS_MOBILE_APP ? 'edit' : 'view';
-    setDocs((d) => [...d, { id: tempId, name, fmt, mode, loading: true }]);
+    setDocs((d) => [...d, { id: tempId, name, fmt, mode, loading: true, seq: nextSeq() }]);
     setActive(tempId);
     ping('open', (name.split('.').pop() || 'other').toLowerCase());
+    // Chuẩn bị trình soạn trong lúc nội dung tệp còn đang được đọc
+    if (!IS_MOBILE_APP) warmUpFor(fmt);
     try {
       const data = await load();
       if (!data) {
@@ -190,7 +209,11 @@ export default function App() {
         }
         return;
       }
-      const id = recentId(name, data.byteLength);
+      let id = recentId(name, data.byteLength, opts?.path);
+      // Mở lại tệp gốc sau khi đã Lưu Như sang chỗ khác: thẻ cũ còn giữ mã này. Trùng mã thì Lưu sẽ ghi nhầm tệp và đóng một thẻ mất cả hai.
+      if (docsRef.current.some((d) => d.id === id)) id += `#${Date.now().toString(36)}`;
+      // Bảng tính: đọc tệp ở luồng phụ ngay, song song với việc dựng cửa sổ tài liệu
+      if (mode === 'edit' && !/\.(xls|xlt|xlsb|ods)$/i.test(name)) void parseSheet(data, name).catch(() => {});
       // Tệp mở từ máy (bấm đúp, hộp thoại Mở): nhớ đường dẫn để Lưu ghi đè đúng tệp gốc
       setDocPath(id, opts?.path);
       // App máy tính: mở là sửa được ngay, không qua bước "Cho phép Soạn thảo" (xem openMode.ts)
@@ -198,9 +221,10 @@ export default function App() {
       setDocs((d) => d.map((x) => (x.id === tempId ? { ...x, id, data, loading: false, ...(direct ? { mode: 'edit' as const, direct: true } : {}) } : x)));
       setActive((cur) => (cur === tempId ? id : cur));
       if (opts?.fromRecent) {
-        setRecent(touchRecent(id));
+        setRecent(touchRecent(opts.recentId ?? id));
       } else {
-        void addRecent(name, data, opts?.path).then(() => setRecent(listRecent())).catch(() => {});
+        void addRecent(name, data, opts?.path, true).catch(() => {});
+        setRecent(listRecent());
       }
     } catch (e) {
       setDocs((d) => d.filter((x) => x.id !== tempId));
@@ -230,6 +254,8 @@ export default function App() {
     const h = (e: MessageEvent) => {
       const m = e.data as { type?: string; name?: string; data?: string; token?: string; url?: string; path?: string; maximized?: boolean; ref?: string; error?: string };
       if (m?.type === 'win-state') { setWinMax(!!m.maximized); return; }
+      // Mục "In" ở menu chuột phải của WebView2 (vỏ Windows đổi nó thành lệnh này): mở trang In của tài liệu đang xem, như Ctrl+P
+      if (m?.type === 'print-request') { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', ctrlKey: true, bubbles: true, cancelable: true })); return; }
       // App di động: bấm "Tạo mới" ở màn hình chính Flutter
       // App di động: nút Back của Android khi đang xem tài liệu = đóng tài liệu (hỏi lưu nếu có thay đổi)
       if (m?.type === 'mobile-back') { if (activeRef.current !== 'home') closeRef.current(activeRef.current); return; }
@@ -277,7 +303,11 @@ export default function App() {
 
   // Tệp gần đây có đường dẫn: mở lại bản mới nhất trên đĩa (để Lưu ghi đè đúng tệp); tệp không còn thì mở bản đã lưu đệm
   const openRecent = async (r: RecentItem) => {
-    if (r.path && !docsRef.current.some((d) => d.name.toLowerCase() === r.name.toLowerCase()) && await openPathNative(r.path)) return;
+    if (r.path) {
+      const open = docsRef.current.find((d) => docPath(d.id)?.toLowerCase() === r.path!.toLowerCase());
+      if (open) { setActive(open.id); return; }
+      if (await openPathNative(r.path)) return;
+    }
     await openPending(r.name, () => loadRecent(r.id), { fromRecent: true, recentId: r.id });
   };
 
@@ -288,7 +318,7 @@ export default function App() {
       : kind === 'archive' ? t('Archive{n}.zip', { n: newCounter++ })
       : t('Book{n}.xlsx', { n: newCounter++ });
     const id = `new:${name}:${Date.now()}`;
-    setDocs((d) => [...d, { id, name, fmt: formatOf(name)!, mode: 'edit' }]);
+    setDocs((d) => [...d, { id, name, fmt: formatOf(name)!, mode: 'edit', seq: nextSeq() }]);
     setActive(id);
     ping('open', kind === 'writer' ? 'new-doc' : kind === 'slides' ? 'new-presentation' : kind === 'archive' ? 'new-archive' : 'new-sheet');
   }, []);
@@ -313,18 +343,27 @@ export default function App() {
   const [closeBusy, setCloseBusy] = useState(false);
   // Đang đóng cả app (bấm X): trả lời xong tệp này thì hỏi tiếp tệp chưa lưu kế tiếp, hết thì đóng app
   const quitting = useRef(false);
-  const removeDoc = useCallback((id: string) => {
-    forgetDoc(id);
+  // handOver: tài liệu đã chuyển sang cửa sổ khác, bản tự động lưu của nó do cửa sổ kia dùng tiếp nên không xóa
+  const removeDoc = useCallback((id: string, handOver = false) => {
+    if (handOver) handOverDoc(id); else forgetDoc(id);
     const rest = docsRef.current.filter((x) => x.id !== id);
     docsRef.current = rest;
     setDocs((d) => d.filter((x) => x.id !== id));
+    const shown = rest.filter((x) => !x.moving);
     // App di động: đóng tài liệu là về màn hình chính (không nhảy sang tài liệu khác đang mở)
-    setActive((cur) => (cur === id ? (rest.length && !IS_MOBILE_APP ? rest[rest.length - 1].id : 'home') : cur));
+    setActive((cur) => (cur === id ? (shown.length && !IS_MOBILE_APP ? shown[shown.length - 1].id : 'home') : cur));
   }, []);
+  // Đổi chỗ thẻ, kéo thẻ ra thành cửa sổ riêng, nhận thẻ từ cửa sổ khác (app Windows)
+  const tabWin = useTabWindows({ docs, docsRef, setDocs, setActive, removeDoc, flash });
+  const shownDocs = useMemo(() => docs.filter((d) => !d.moving), [docs]);
+  // Vùng tài liệu luôn theo thứ tự tạo: đổi chỗ thẻ không làm trình duyệt dời khung soạn thảo (dời là khung nạp lại, mất nội dung)
+  const slots = useMemo(() => [...docs].sort((a, b) => a.seq - b.seq), [docs]);
   useEffect(() => {
     const shell = window as Window & { greenLightCheckClose?: () => boolean };
     // Vỏ Windows gọi khi người dùng bấm X: true = còn tệp chưa lưu, app tự hỏi rồi gọi closeAppNow()
     shell.greenLightCheckClose = () => {
+      // Còn thẻ đang chuyển sang cửa sổ khác: chờ xong đã, đóng lúc này thì cửa sổ kia chưa kịp nhận
+      if (docsRef.current.some((d) => d.moving)) { flash(t('A tab is being moved to another window. Please try again in a moment.')); return true; }
       const pending = docsRef.current.find((d) => d.dirty && saverOf(d.id));
       if (!pending) return false;
       if (!document.querySelector('dialog[open]')) {
@@ -374,7 +413,14 @@ export default function App() {
   const [leftovers, setLeftovers] = useState<AutosaveFile[]>([]);
   useEffect(() => { void autosaveLeftovers().then(setLeftovers); }, []);
   // Nạp sẵn mã trình soạn lúc app rảnh để lần mở tệp đầu tiên nhanh như các lần sau
-  useEffect(() => { warmUpEditors(() => import('./editors'), () => docsRef.current.length > 0); }, []);
+  useEffect(() => { warmUpEditors(() => import('./editors'), () => docsRef.current.length > 0, () => listRecent().map((r) => r.name)); }, []);
+  // Về Trang chủ (thường là để chọn tệp khác): chuẩn bị sẵn khung cho tệp Văn bản kế tiếp
+  useEffect(() => {
+    if (active !== 'home' || IS_MOBILE_APP || !docsRef.current.some((d) => d.fmt.kind === 'writer')) return;
+    // Mỗi khung dựng sẵn tốn khoảng 200 MB: đang mở nhiều cửa sổ thì không dựng sẵn ở từng cửa sổ
+    const tm = setTimeout(() => { if (tabWin.windows() < 2) void prepareWriter(); }, 600);
+    return () => clearTimeout(tm);
+  }, [active]);
   const recover = async (f: AutosaveFile) => {
     try {
       const data = await autosaveRead(f.file);
@@ -400,7 +446,7 @@ export default function App() {
       // F5 / Ctrl+R tải lại cả app (mất tài liệu đang mở): chặn trong app Windows
       if (IN_SHELL && RELOAD_KEYS.has(c)) { e.preventDefault(); return; }
       const list = docsRef.current;
-      const ids = ['home', ...list.map((d) => d.id)];
+      const ids = ['home', ...list.filter((d) => !d.moving).map((d) => d.id)];
       if (c === 'Ctrl+O' || c === 'Ctrl+F12') { e.preventDefault(); openDialog(); }
       else if ((c === 'Ctrl+W' || c === 'Ctrl+F4') && active !== 'home') { e.preventDefault(); closeDoc(active); }
       else if (c === 'Ctrl+N') {
@@ -420,6 +466,14 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [active, docs]);
+
+  // Ctrl+P / Ctrl+Shift+P: không bao giờ để WebView2 tự mở hộp thoại in của trình duyệt / hệ thống (nó in chính giao diện app).
+  // Màn hình nào có thứ để in thì tự mở trang In của app (Tệp > In) bằng trình xử lý phím riêng của nó.
+  useEffect(() => {
+    const noBrowserPrint = (e: KeyboardEvent) => { if (PRINT_KEYS.has(combo(e))) e.preventDefault(); };
+    window.addEventListener('keydown', noBrowserPrint, true);
+    return () => window.removeEventListener('keydown', noBrowserPrint, true);
+  }, []);
 
   // Ribbon hẹp hơn cửa sổ: lăn chuột để cuộn ngang (thanh cuộn được ẩn cho gọn như Office)
   useEffect(() => {
@@ -465,17 +519,10 @@ export default function App() {
       }}>
         <img className="logo" src="logo-mark.png" alt="GreenLight Office" />
         <div className="qat" ref={setQatEl} title={t('Customize Quick Access Toolbar')} />
-        <nav className="doc-tabs">
-          <button className={`doc-tab home ${active === 'home' ? 'on' : ''}`} onClick={() => setActive('home')} title={t('Home')}><Icon n="home" s={15} /> {t('Home')}</button>
-          {docs.map((d) => (
-            <div key={d.id} className={`doc-tab ${active === d.id ? 'on' : ''}`} onClick={() => setActive(d.id)} title={d.name}>
-              <FileBadge fmt={d.fmt} size={15} />
-              <span className="tab-name">{d.dirty ? '● ' : ''}{d.name}</span>
-              <button className="x" onClick={(e) => { e.stopPropagation(); closeDoc(d.id); }} aria-label={t('Close')}><Icon n="close" s={11} /></button>
-            </div>
-          ))}
-        </nav>
-        <UpdateCenter hasUnsaved={() => docsRef.current.some((d) => d.dirty)} />
+        <DocTabs docs={shownDocs} active={active} onSelect={setActive} onClose={closeDoc}
+          onMove={IS_MOBILE_APP ? undefined : tabWin.moveTab} onDetach={tabWin.detachTab} manyWindows={() => tabWin.windows() > 1} dropAt={tabWin.dropAt} />
+        {/* Cài bản mới sẽ đóng mọi cửa sổ của app: tính cả tệp chưa lưu ở cửa sổ khác */}
+        <UpdateCenter hasUnsaved={() => docsRef.current.some((d) => d.dirty) || tabWin.othersDirty()} />
         <ThemeMenu />
         <div className="lang-switch" title={t('Language')}>
           {(['en', 'vi'] as Lang[]).map((l) => (
@@ -503,7 +550,9 @@ export default function App() {
         <Backstage key={homePage.n} mode="app" accent="#1f7a3f" {...shared} initial={homePage.page} />
       )}
       {/* Giữ mọi tài liệu đang mở trong bộ nhớ (ẩn tab không hoạt động) để không mất nội dung đang sửa */}
-      {docs.map((d) => (
+      {/* onDirty: luôn gọi patchDoc (tự bỏ qua khi không có gì đổi). Trình soạn giữ hàm onDirty của lần vẽ đầu, nên xét d.dirty ở đây
+          là xét giá trị cũ: thẻ nhận từ cửa sổ khác lúc còn dấu chưa lưu sẽ không bao giờ được đánh dấu lại sau khi Lưu. */}
+      {slots.map((d) => (
         <div key={d.id} className="doc-slot" style={{ display: d.id === active ? 'flex' : 'none' }}>
           <DocBoundary>
             {d.loading
@@ -512,24 +561,24 @@ export default function App() {
               ? <Suspense fallback={<OpenProgress name={d.name} stage="editor" />}>
                   <ImageWindow doc={d} active={d.id === active} qatEl={qatEl} flash={flash} shared={shared}
                     onClose={() => closeDoc(d.id)}
-                    onDirty={() => { markChanged(d.id); if (!d.dirty) patchDoc(d.id, { dirty: true }); }}
+                    onDirty={() => { markChanged(d.id); patchDoc(d.id, { dirty: true }); }}
                     onSaved={async (data, name) => { patchDoc(d.id, { dirty: false, data, name, fmt: formatOf(name) ?? d.fmt }); await addRecent(name, data, docPath(d.id)); setRecent(listRecent()); }} />
                 </Suspense>
               : d.fmt.kind === 'archive'
               ? <Suspense fallback={<OpenProgress name={d.name} stage="editor" />}>
                   <ArchiveWindow doc={d} active={d.id === active} qatEl={qatEl} flash={flash} shared={shared}
                     onClose={() => closeDoc(d.id)}
-                    onDirty={() => { markChanged(d.id); if (!d.dirty) patchDoc(d.id, { dirty: true }); }}
+                    onDirty={() => { markChanged(d.id); patchDoc(d.id, { dirty: true }); }}
                     onOpenNested={(name, bytes) => openData(name, bytes)}
                     onSaved={async (data, name) => { patchDoc(d.id, { dirty: false, data, name, fmt: formatOf(name) ?? d.fmt }); await addRecent(name, data, docPath(d.id)); setRecent(listRecent()); }} />
                 </Suspense>
               : d.mode === 'edit' && d.fmt.kind === 'slides'
-              ? <PresentationWindow doc={d} active={active === d.id} qatEl={qatEl} shared={shared} onOpen={openDialog} onClose={() => closeDoc(d.id)}
+              ? <PresentationWindow doc={d} active={active === d.id} qatEl={qatEl} shared={shared} flash={flash} onOpen={openDialog} onClose={() => closeDoc(d.id)}
                   onDirty={() => { markChanged(d.id); patchDoc(d.id, { dirty: true }); }}
                   onFail={() => { if (!d.direct) flash(t('Could not open presentation for editing')); patchDoc(d.id, { mode: 'view', direct: false }); }}
-                  onSave={async (data, name, dirty) => {
+                  onSave={async (data, name, dirty, as) => {
                     let r;
-                    try { r = await saveOut(d.id, data, name); }
+                    try { r = await saveOut(d.id, data, name, as ? { as: true, to: as.to } : {}); }
                     catch (e) { flash(t("Couldn't save: {e}", { e: (e as Error).message })); return false; }
                     if (!r) return false;
                     if (dirty) markChanged(d.id);
@@ -537,14 +586,16 @@ export default function App() {
                     if (HAS_DISK) flash(t('Saved "{name}"', { name: r.path ?? r.name }));
                     await addRecent(r.name, data, r.path);
                     setRecent(listRecent());
-                    return true;
+                    return r.name;
                   }} />
               : d.mode === 'edit'
               ? <EditWindow doc={d} active={d.id === active} qatEl={qatEl} flash={flash} shared={shared}
                   onClose={() => closeDoc(d.id)}
-                  onDirty={() => { markChanged(d.id); if (!d.dirty) patchDoc(d.id, { dirty: true }); }}
+                  onDirty={() => { markChanged(d.id); patchDoc(d.id, { dirty: true }); }}
                   onSaved={async (data, name) => { patchDoc(d.id, { dirty: false, data, name, fmt: formatOf(name) ?? d.fmt }); await addRecent(name, data, docPath(d.id)); setRecent(listRecent()); }} />
-              : <DocWindow patchDoc={patchDoc} onPdfCopy={async (name, bytes) => {
+              : <DocWindow patchDoc={patchDoc}
+                  onSavedAs={async (data, name) => { patchDoc(d.id, { name, fmt: formatOf(name) ?? d.fmt }); await addRecent(name, data, docPath(d.id)); setRecent(listRecent()); }}
+                  onPdfCopy={async (name, bytes) => {
                   let file = name, n = 2;
                   while (docsRef.current.some(x => x.name.toLowerCase() === file.toLowerCase()) || opening.current.has(file.toLowerCase())) {
                     file = name.slice(0, -4) + ' (' + n++ + ').pdf';
@@ -608,24 +659,27 @@ interface DocCtx {
   name: string; fmt: FormatInfo; size?: number; status?: WriterStatus;
   /** Mã tài liệu đang mở (để biết tệp gốc nằm ở đâu) */
   id?: string;
-  canSave: boolean; onSave?: () => void; onSaveAs?: (name: string, type: string, to?: string) => void; saveTypes?: { ext: string; label: string }[];
+  /** Lưu; trả về true khi đã lưu (trang Tệp tự quay lại tài liệu). Không có (tệp chỉ xem): mục Lưu mở trang Lưu Như. */
+  onSave?: () => Promise<boolean>;
+  onSaveAs: (name: string, type: string, to?: string) => Promise<boolean>; saveTypes: { ext: string; label: string }[];
   onClose: () => void; onBack: () => void; makePdf?: (opts?: SheetPrintOpts) => Promise<ArrayBuffer | null>; makePages?: () => PrintPages;
   /** Bảng tính: hiện tùy chọn co giãn vừa khổ A4 ở trang In */
   sheetPrint?: boolean;
 }
 export function Backstage({ mode, accent, initial, doc, ...sh }: Shared & { mode: 'app' | 'doc'; accent: string; initial: BsPage; doc?: DocCtx }) {
   const [page, setPage] = useState<BsPage>(initial);
-  type Item = { k: string; label: string; icon: IconName; page?: BsPage; act?: () => void } | null;
+  type Item = { k: string; label: string; icon: IconName; page?: BsPage; act?: () => void; off?: string } | null;
+  // Menu của tài liệu giống hệt nhau ở mọi loại tệp (cùng mục, cùng thứ tự). Mục nào loại tệp đó không dùng được thì mờ đi, không bỏ.
   const items: Item[] = mode === 'doc' && doc ? [
-    { k: 'save', label: doc.canSave ? t('Save') : t('Save a Copy'), icon: 'save', act: doc.onSave },
-    ...(doc.onSaveAs ? [{ k: 'saveas', label: t('Save As'), icon: 'saveas' as IconName, page: 'saveas' as BsPage }] : []),
+    { k: 'save', label: t('Save'), icon: 'save', act: () => { if (doc.onSave) void doc.onSave().then((ok) => { if (ok) doc.onBack(); }); else setPage('saveas'); } },
+    { k: 'saveas', label: t('Save As'), icon: 'saveas', page: 'saveas' },
     { k: 'open', label: t('Open'), icon: 'open', act: sh.onOpen },
     { k: 'close', label: t('Close'), icon: 'close', act: doc.onClose },
     null,
     { k: 'info', label: t('Info'), icon: 'info', page: 'info' },
     { k: 'recent', label: t('Recent'), icon: 'recent', page: 'recent' },
     { k: 'new', label: t('New'), icon: 'new', page: 'new' },
-    ...(doc.makePdf ? [{ k: 'print', label: t('Print'), icon: 'print' as IconName, page: 'print' as BsPage }] : []),
+    { k: 'print', label: t('Print'), icon: 'print', page: 'print', off: doc.makePdf || doc.makePages ? undefined : t('This type of file cannot be printed') },
     null,
     { k: 'help', label: t('Help'), icon: 'help', page: 'help' },
     { k: 'options', label: t('Options'), icon: 'gear', page: 'options' },
@@ -647,6 +701,11 @@ export function Backstage({ mode, accent, initial, doc, ...sh }: Shared & { mode
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
   }, [mode, doc?.onBack]);
+  // Ctrl+P, Alt+F bấm lúc đang gõ trong khung Word: bàn phím vẫn thuộc khung đang bị che nên Esc không tới được trang này
+  useEffect(() => {
+    const el = document.activeElement;
+    if (mode === 'doc' && el instanceof HTMLIFrameElement) el.blur();
+  }, [mode]);
   return (
     <div className="backstage" style={{ ['--accent' as string]: accent }}>
       <aside className="bs-nav">
@@ -658,7 +717,7 @@ export function Backstage({ mode, accent, initial, doc, ...sh }: Shared & { mode
         )}
         {mode === 'app' && <img className="bs-logo" src="/logo-full.png" alt="GreenLight" />}
         {items.map((it, i) => it === null ? <div key={i} className="bs-sep" /> : (
-          <button key={it.k} className={`bs-item ${it.page && page === it.page ? 'on' : ''}`}
+          <button key={it.k} className={`bs-item ${it.page && page === it.page ? 'on' : ''}`} disabled={!!it.off} title={it.off}
             onClick={() => (it.page ? setPage(it.page) : it.act?.())}>
             <Icon n={it.icon} s={18} /> {it.label}
           </button>
@@ -674,7 +733,7 @@ export function Backstage({ mode, accent, initial, doc, ...sh }: Shared & { mode
         {page === 'info' && doc && <InfoPage doc={doc} />}
         {page === 'print' && doc?.makePages && <PagesPrintPage doc={doc} />}
         {page === 'print' && doc?.makePdf && !doc.makePages && <PrintPage doc={doc} />}
-        {page === 'saveas' && doc?.onSaveAs && <SaveAsPage doc={doc} />}
+        {page === 'saveas' && doc && <SaveAsPage doc={doc} />}
       </main>
     </div>
   );
@@ -819,7 +878,8 @@ function AboutBox() {
           </div>
           {oo && (
             // Nội dung trang Giới thiệu (chữ i) của trình soạn ONLYOFFICE, nay hiện ở đây: logo gốc lấy từ chính lõi cài kèm
-            // (AGPL v3 mục 7(b) yêu cầu giữ logo), phiên bản, nhà phát triển gốc, câu ghi nhận nhãn hiệu.
+            // phiên bản, nhà phát triển gốc, câu ghi nhận nhãn hiệu. Từ glRev 9 trên thanh thẻ không còn logo nên đây là chỗ duy nhất ghi nhận
+            // ONLYOFFICE trong giao diện: đừng bỏ. Giấy phép của ONLYOFFICE 10.0 (Additional Terms, mục 1 đến 3) đòi nêu nguồn gốc, bản đã sửa, giấy phép.
             <div className="about-oo">
               <img src={`${OO_BASE}web-apps/apps/common/main/resources/img/about/logo_s.svg`} alt="ONLYOFFICE" className="about-oo-logo"
                 onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('b'), { textContent: 'ONLYOFFICE', className: 'about-oo-name' })); }} />
@@ -890,7 +950,48 @@ function AutosaveSection() {
   );
 }
 
-/** Tùy chọn: In nét (PDFium, mặc định) hay In tương thích (ảnh trang 600 dpi như các bản trước) cho Word, Excel và PDF */
+/** Tùy chọn: nhận bản ổn định (mặc định) hay bản thử nghiệm. Chỉ app Windows tự cài bản mới từ máy chủ nên nơi khác không hiện. */
+function UpdateChannelSection() {
+  const [beta, setBeta] = useState(() => getChannel() === 'beta');
+  // undefined: đang hỏi máy chủ; 'offline': không kết nối được
+  const [rel, setRel] = useState<Release | null | undefined | 'offline'>(undefined);
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    let alive = true;
+    setRel(undefined);
+    fetchLatest().then((r) => { if (alive) setRel(r); }, () => { if (alive) setRel('offline'); });
+    return () => { alive = false; };
+  }, [beta]);
+  if (!IS_DESKTOP) return null;
+  const flip = () => { setChannel(beta ? 'stable' : 'beta'); setBeta(!beta); };
+  const known = rel && rel !== 'offline' ? rel : null;
+  return (
+    <section className="opt" id="opt-channel">
+      <h2 className="bs-h2">{t('Update channel')}</h2>
+      <div className="opt-row">
+        <button type="button" role="switch" aria-checked={beta} aria-label={t('Receive beta versions')} className={`gl-switch ${beta ? 'on' : ''}`} onClick={flip}><i /></button>
+        <b>{beta ? t('Beta versions') : t('Stable versions (default)')}</b>
+      </div>
+      <ul className="muted opt-notes">
+        <li><b>{t('Stable')}</b>: {t('versions that have been tested and are sent to everyone.')}</li>
+        <li><b>{t('Beta')}</b>: {t('new features earlier, but they may still have bugs. Turn this on only if you want to help test.')}</li>
+      </ul>
+      <div className="opt-row">
+        {rel === undefined ? <span className="muted">{t('Checking…')}</span>
+          : rel === 'offline' ? <span className="muted">{t('Cannot connect to the GreenLight server to check for updates.')}</span>
+          : updateKind(known) ? <>
+            <span>{known!.channel === 'beta' ? t('Beta version {v} is available.', { v: known!.version }) : t('Version {v} is available.', { v: known!.version })}</span>
+            <button className="btn primary" onClick={() => askUpdate()}>{t('Update now')}</button>
+          </> : canGoBack(known) ? <>
+            <span className="muted">{t('This computer runs {c}, newer than the stable version {v}. It stays on {c} until a newer stable version is released.', { c: CURRENT_VERSION, v: known!.version })}</span>
+            <button className="btn" onClick={() => askUpdate(true)}>{t('Return to {v}', { v: known!.version })}</button>
+          </> : <span className="muted">{t('You are using the latest version.')} ({CURRENT_VERSION})</span>}
+      </div>
+    </section>
+  );
+}
+
+/** Tùy chọn: In mặc định (PDFium, chữ và đường kẻ dạng nét vẽ) hay In tương thích (ảnh trang 600 dpi như các bản trước) cho Word, Excel và PDF */
 function PrintModeSection() {
   const [on, setOn] = useState(preferDirect);
   if (!CAN_NATIVE_PDF) return null;
@@ -898,14 +999,14 @@ function PrintModeSection() {
     <section className="opt">
       <h2 className="bs-h2">{t('Print mode')}</h2>
       {DIRECT_PDF
-        ? <SharpPrintSwitch on={on} set={setOn} />
-        : <p className="muted">{t('Sharp printing is not available on this computer, so documents use compatible printing.')}</p>}
+        ? <PrintModeSwitch on={on} set={setOn} />
+        : <p className="muted">{t('Default printing is not available on this computer, so documents use compatible printing.')}</p>}
       <p className="muted">{t('For Word, Excel and PDF files printed from the Print page.')}</p>
       <ul className="muted opt-notes">
-        <li><b>{t('Sharp printing')}</b>: {t('text and lines go to the printer as they are, like printing from Word or Edge, at 100% size.')}</li>
-        <li><b>{t('Compatible printing')}</b>: {t('each page is first turned into a 600 dpi picture, as in earlier versions. Use it if a printout looks wrong with sharp printing.')}</li>
+        <li><b>{t('Default printing')}</b>: {t('text and lines go to the printer as they are, like printing from Word or Edge, at 100% size.')}</li>
+        <li><b>{t('Compatible printing')}</b>: {t('each page is first turned into a 600 dpi picture, as in earlier versions. Use it if a printout looks wrong with default printing.')}</li>
       </ul>
-      <p className="muted">{t('Compatible printing is used by itself when you change the paper size, orientation, margins or pages per sheet, when a PDF form field cannot be drawn sharply, or when the printer saves to a file.')}</p>
+      <p className="muted">{t('Compatible printing is used by itself when you change the paper size, orientation, margins or pages per sheet, when default printing cannot draw a PDF form field, or when the printer saves to a file.')}</p>
     </section>
   );
 }
@@ -981,6 +1082,7 @@ function OptionsPage({ onLang }: { onLang: (l: Lang) => void }) {
         <UserNameField />
         <p className="muted">{t('Shown as the author of your comments and tracked changes.')}</p>
       </section>
+      <UpdateChannelSection />
       <AutosaveSection />
       <PrintModeSection />
       <ConvertModeSection />
@@ -1098,9 +1200,13 @@ function InfoPage({ doc }: { doc: DocCtx }) {
       <h1>{t('Information about {name}', { name: doc.name })}</h1>
       <div className="info-grid">
         <div>
-          <h2 className="bs-h2">{t('Compatibility')}</h2>
-          <p className="muted">{t('Saved as Office Open XML (.docx/.xlsx), readable by Microsoft Office 2007 and later.')}</p>
+          {/\.(docx|xlsx|pptx)$/i.test(doc.name) ? <>
+            <h2 className="bs-h2">{t('Compatibility')}</h2>
+            <p className="muted">{t('Saved as Office Open XML (.docx/.xlsx/.pptx), readable by Microsoft Office 2007 and later.')}</p>
+          </> : <h2 className="bs-h2">{t('Save')}</h2>}
           <p className="muted">{!HAS_DISK ? t('Saving downloads the file to this computer.')
+            : !doc.onSave ? t('This file is open for viewing only. Use Save As to save a copy or a PDF.')
+            : doc.fmt.kind === 'slides' ? t('Save asks for a name the first time so that the original file is kept, then writes straight to the new file.')
             : doc.id && docPath(doc.id) ? t('Save writes straight to the file that is open. Use Save As to choose another folder or name.')
             : t('This document has no file on this computer yet: Save asks where to put it.')}</p>
         </div>
@@ -1154,13 +1260,13 @@ function PrintHead({ disabled, printing, onPrint, copies, setCopies }: { disable
   );
 }
 
-/** Nút gạt In nét (mới) / In tương thích (cách cũ), ở trang In và Tùy chọn. Lưu ngay cho các lần in sau. */
-function SharpPrintSwitch({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+/** Nút gạt In mặc định / In tương thích (cách cũ), chỉ có ở Tùy chọn > Chế độ in. Lưu ngay cho các lần in sau. */
+function PrintModeSwitch({ on, set }: { on: boolean; set: (v: boolean) => void }) {
   return (
-    <div className="opt-row print-sharp">
-      <button type="button" role="switch" aria-checked={on} aria-label={t('Sharp printing')} className={`gl-switch ${on ? 'on' : ''}`}
+    <div className="opt-row print-mode">
+      <button type="button" role="switch" aria-checked={on} aria-label={t('Default printing')} className={`gl-switch ${on ? 'on' : ''}`}
         onClick={() => { setPreferDirect(!on); set(!on); }}><i /></button>
-      <b>{on ? t('Sharp printing (new)') : t('Compatible printing (classic)')}</b>
+      <b>{on ? t('Default printing') : t('Compatible printing (classic)')}</b>
     </div>
   );
 }
@@ -1179,7 +1285,9 @@ function PagesPrintPage({ doc }: { doc: DocCtx }) {
   const [ps, setPs] = usePrintSetup();
   const pr = usePrinters();
   const [copies, setCopies] = useState(1);
-  const sel = chosenPages(ps, raw.count, doc.status?.page);
+  // Trang đang xem: Văn bản báo qua thanh trạng thái, Trình chiếu báo kèm bộ trang
+  const current = doc.status?.page ?? raw.current;
+  const sel = chosenPages(ps, raw.count, current);
   const pages = useMemo(() => layoutPages(selectPages(raw, sel === 'bad' ? null : sel), ps.paper, ps.orient, ps.margin), [raw, sel && sel !== 'bad' ? sel.join() : '', ps.paper, ps.orient, ps.margin]);
   const [msg, setMsg] = useState('');
   const box = useRef<HTMLDivElement>(null);
@@ -1201,12 +1309,12 @@ function PagesPrintPage({ doc }: { doc: DocCtx }) {
     <div className="print-page">
       <div className="print-left">
         <h1>{t('Print')}</h1>
-        <PrintHead printing={pr.busy === 'print'} disabled={sel === 'bad'} onPrint={doPrint} copies={copies} setCopies={setCopies} />
+        <PrintHead printing={pr.busy === 'print'} disabled={sel === 'bad' || !raw.count} onPrint={doPrint} copies={copies} setCopies={setCopies} />
         <h2 className="bs-h2">{t('Printer')}</h2>
         <PrinterSection pr={pr} onSystem={CAN_NATIVE_PDF ? () => printPages(pages) : undefined} />
         {pr.err && <p className="status bad">{pr.err}</p>}
         <h2 className="bs-h2">{t('Settings')}</h2>
-        <SettingsSection s={ps} set={setPs} total={raw.count} current={doc.status?.page} pr={pr}
+        <SettingsSection s={ps} set={setPs} total={raw.count} current={current} pr={pr}
           docSize={{ w: raw.w / 96 * 2.54, h: raw.h / 96 * 2.54 }} />
         <p className="muted">{t('{n} pages', { n: pages.count })}</p>
         {ps.paper === 'doc' && <PaperNote page={raw} printer={pr.cur} />}
@@ -1239,9 +1347,8 @@ function PrintPage({ doc }: { doc: DocCtx }) {
   const [copies, setCopies] = useState(1);
   const total = info?.n ?? 1;
   const sel = chosenPages(ps, total);
-  // Dòng báo dưới nút In: đã in bằng In nét hay In tương thích (và vì sao)
+  // Dòng báo dưới nút In: đã in bằng In mặc định hay In tương thích (và vì sao)
   const [sent, setSent] = useState('');
-  const [sharp, setSharp] = useState(preferDirect);
   const doPrint = () => {
     if (!pdf || sel === 'bad') return;
     // Bảng tính: hướng giấy đã áp dụng khi dựng PDF
@@ -1249,21 +1356,22 @@ function PrintPage({ doc }: { doc: DocCtx }) {
     const plain = !sel && ps.paper === 'doc' && orient === 'auto' && ps.margin === 'none';
     if ((!CAN_NATIVE_PDF || !pr.printer) && plain) { printPdf(pdf); return; }
     setSent('');
+    const direct = DIRECT_PDF && preferDirect(); // lựa chọn ở Tùy chọn > Chế độ in
     pr.act('print', async () => {
       const job = { copies, duplex: ps.duplex, collate: ps.collate, perSheet: ps.perSheet };
       let why = '';
-      // In nét: tệp PDF tới máy in dạng vector, đúng 100% như Word. Chỉ khi giữ nguyên trang (khổ, hướng, lề của tài liệu, 1 trang mỗi tờ).
-      if (DIRECT_PDF && sharp) {
+      // In mặc định: tệp PDF tới máy in dạng vector, đúng 100% như Word. Chỉ khi giữ nguyên trang (khổ, hướng, lề của tài liệu, 1 trang mỗi tờ).
+      if (direct) {
         const fits = ps.paper === 'doc' && orient === 'auto' && ps.margin === 'none' && ps.perSheet === 1;
         const r = fits ? await printPdfDirect(pdf, pr.printer, sel || null, job, doc.name) : { state: 'legacy' as const, reason: 'layout' };
-        if (r.state === 'sent') { setSent(t('Sent to the printer with sharp printing.')); return; }
+        if (r.state === 'sent') { setSent(t('Sent to the printer with default printing.')); return; }
         why = r.reason;
       }
       // In tương thích (cách cũ): ảnh trang dựng đúng độ phân giải của máy in (600 dpi)
       const laid = layoutPages(await pdfToPrintPages(pdf, printDpi(pr.cur), sel || null), ps.paper, orient, ps.margin);
       const pp = ps.paper === 'doc' && CAN_NATIVE_PDF ? fitToPrinter(laid, pr.cur) : laid;
       await printTo(pp, CAN_NATIVE_PDF ? pr.printer : '', job);
-      if (DIRECT_PDF && sharp) setSent(t('Sent with compatible printing because {why}.', { why: directReason(why) }));
+      if (direct) setSent(t('Sent with compatible printing because {why}.', { why: directReason(why) }));
     });
   };
   const setOpt = (o: Partial<SheetPrintOpts>) => { const v = { ...opts, ...o }; localStorage.setItem('gl.sheetPrint', JSON.stringify(v)); setOpts(v); };
@@ -1310,7 +1418,6 @@ function PrintPage({ doc }: { doc: DocCtx }) {
         <h2 className="bs-h2">{t('Printer')}</h2>
         {sent && <p className="muted print-sent">{sent}</p>}
         <PrinterSection pr={pr} onSystem={CAN_NATIVE_PDF && pdf ? () => printPdf(pdf) : undefined} />
-        {DIRECT_PDF && <SharpPrintSwitch on={sharp} set={setSharp} />}
         {pr.err && <p className="status bad">{pr.err}</p>}
         <h2 className="bs-h2">{t('Settings')}</h2>
         <SettingsSection s={ps} set={setPs} total={total} pr={pr} noOrient={!!doc.sheetPrint} extra={sheetCards}
@@ -1331,7 +1438,7 @@ function PrintPage({ doc }: { doc: DocCtx }) {
 }
 
 function SaveAsPage({ doc }: { doc: DocCtx }) {
-  const types = doc.saveTypes!;
+  const types = doc.saveTypes;
   const [type, setType] = useState(types[0].ext);
   const [name, setName] = useState(doc.name.replace(/\.[^.]+$/, ''));
   // Nơi lưu đã chọn bằng hộp thoại của Windows (đường dẫn đầy đủ). Chưa chọn: hiện thư mục của tệp đang mở.
@@ -1370,7 +1477,7 @@ function SaveAsPage({ doc }: { doc: DocCtx }) {
             </span>
           </label>
         )}
-        <div><button className="btn primary" disabled={!name.trim()} onClick={() => doc.onSaveAs!(full, type, pickedOk ? picked! : undefined)}>{t('Save')}</button></div>
+        <div><button className="btn primary" disabled={!name.trim()} onClick={() => void doc.onSaveAs(full, type, pickedOk ? picked! : undefined).then((ok) => { if (ok) doc.onBack(); })}>{t('Save')}</button></div>
         {err && <p className="status bad">{err}</p>}
         <p className="muted">{!HAS_DISK ? t('Saving downloads the file to this computer.')
           : pickedOk ? t('The file will be saved as: {p}', { p: picked! })
@@ -1578,8 +1685,10 @@ function SignDialog({ onCancel, onSign, errText }: {
 
 /* ================= Cửa sổ xem (Dạng xem được Bảo vệ) ================= */
 const HL_COLORS = ['#ffe14d', '#8ef08a', '#8fd3ff', '#ffa3d7', '#ffbe6b', '#ff8a80', '#ffffff', '#000000'];
-function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, flash, shared }: {
+function DocWindow({ patchDoc, onSavedAs, onPdfCopy, doc, active, qatEl, onEdit, onClose, flash, shared }: {
   patchDoc: (id:string, changes:Partial<OpenDoc>)=>void;
+  /** Vừa lưu sang tên khác: đổi tên thẻ, ghi vào Gần đây */
+  onSavedAs: (data: ArrayBuffer, name: string) => void;
   onPdfCopy: (name: string, bytes: ArrayBuffer) => Promise<void>;
   doc: OpenDoc; active: boolean; qatEl: HTMLDivElement | null; onEdit: (data: ArrayBuffer, openAi?: boolean) => void;
   onClose: () => void; flash: (m: string) => void; shared: Shared;
@@ -1602,7 +1711,8 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
   // Hoàn tác / Làm lại (đánh dấu, lưu, ký)
   const [rotation,setRotation]=useState(0);
   const [targetPage,setTargetPage]=useState(1);
-  const [saved,setSaved]=useState({data,rotation:0});
+  // Thẻ nhận từ cửa sổ khác lúc còn thay đổi chưa lưu (carryDirty): chưa có bản nào trên đĩa khớp với nội dung này
+  const [saved,setSaved]=useState<{data:ArrayBuffer|null;rotation:number}>({data:doc.carryDirty?null:data,rotation:0});
   type Snap = { rotation:number; data: ArrayBuffer; marks: Highlight[]; edits: EditObj[] };
   const [undoStack, setUndoStack] = useState<Snap[]>([]);
   const [redoStack, setRedoStack] = useState<Snap[]>([]);
@@ -1638,17 +1748,45 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
     convert(doc.name, data, 'pdf').then(setPdf, (e) => setConvErr(e.message));
   }, [doc, viaServer, oo]);
 
+  const ext = (/\.([^.]+)$/.exec(doc.name)?.[1] ?? 'txt').toLowerCase();
+  /** Lưu Như ở cửa sổ xem: PDF kèm các chỉnh sửa; tệp chỉ xem thì chép nguyên tệp gốc, hoặc xuất PDF */
+  const saveViewAs = async (name: string, type: string, to?: string): Promise<boolean> => {
+    if (isPdf) return savePdf({ name, to });
+    try {
+      const out = type === 'pdf' ? await makePdf() : data;
+      const r = await saveOut(doc.id, out, name, type === 'pdf' ? { mime: 'application/pdf', copy: true, to } : { as: true, to });
+      if (!r) return false;
+      if (type !== 'pdf') onSavedAs(out, r.name);
+      flash(t('Saved "{name}"', { name: r.path ?? r.name }));
+      return true;
+    } catch (e) { flash(t("Couldn't save: {e}", { e: (e as Error).message })); return false; }
+  };
   const makePdf = async () => (ooView ? (await ooRef.current!.pdf!())! : doc.fmt.engine === 'pdf' ? await current() : pdf ?? convert(doc.name, data, 'pdf'));
   // Ctrl+P / Ctrl+F2: trang In; Alt+F: thẻ Tệp (như Office). Khung ONLYOFFICE chuyển các phím này ra app.
   const [bsInitial, setBsInitial] = useState<BsPage>('info');
   const [bsN, setBsN] = useState(0);
+  // Tệp PDF đã dựng sẵn cho trang In (xem bằng lõi ONLYOFFICE). Mở trang Tệp bằng lối khác thì bỏ.
+  const printReady = useRef<ArrayBuffer | null>(null);
+  const openBackstage = (page: BsPage, ready: ArrayBuffer | null = null) => { printReady.current = ready; setBsInitial(page); setBsN((n) => n + 1); setBackstage(true); };
+  /**
+   * Mọi nút In, Ctrl+P và lệnh In của khung ONLYOFFICE đều mở trang In của app (Tệp > In), không gọi hộp thoại in của hệ thống.
+   * src: tệp PDF khung ONLYOFFICE vừa dựng để in. Xem bằng lõi ONLYOFFICE thì phải có tệp PDF trước khi mở trang In,
+   * vì trang Tệp thay chỗ khung xem (khung bị gỡ nên không xuất PDF được nữa).
+   */
+  const openPrint = (src?: Promise<ArrayBuffer | null>) => {
+    const wait = src ?? (ooView ? ooRef.current?.pdf?.() : undefined);
+    if (wait) wait.then((ready) => openBackstage('print', ready), (e) => flash((e as Error).message));
+    else openBackstage('print');
+  };
+  const nav = useRef({ openBackstage, openPrint });
+  nav.current = { openBackstage, openPrint };
   useEffect(() => {
     if (!active) return;
     const h = (e: KeyboardEvent) => {
       const c = combo(e);
-      const page = (p: BsPage) => { e.preventDefault(); setBsInitial(p); setBsN((n) => n + 1); setBackstage(true); };
-      if (c === 'Ctrl+P' || c === 'Ctrl+F2') page('print');
-      else if (c === 'Alt+F') page('info');
+      if (c === 'Ctrl+P' || c === 'Ctrl+F2') { e.preventDefault(); nav.current.openPrint(); }
+      else if (c === 'Alt+F') { e.preventDefault(); nav.current.openBackstage('info'); }
+      else if (c === 'F12' || c === 'Ctrl+Shift+S') { e.preventDefault(); nav.current.openBackstage('saveas'); }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -1743,10 +1881,13 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
     if(!record && (marks.length||liveEdits)){setData(base);setMarks([]);setEdits([]);setSelId(null)}
     return rotatedPdf(base,rotation,doc.name);
   };
-  const savePdf=async()=>{
+  /** as: Lưu Như (tên mới, nơi lưu mới); không có thì ghi đè tệp đang mở */
+  const savePdf=async(as?:{name:string;to?:string})=>{
     try{
       const out=await current();
-      if(!await saveOut(doc.id,out,doc.name,{mime:'application/pdf'}))return false;
+      const r=await saveOut(doc.id,out,as?.name??doc.name,{mime:'application/pdf',as:!!as,to:as?.to});
+      if(!r)return false;
+      if(r.name!==doc.name||as)onSavedAs(out,r.name);
       if(HAS_DISK)flash(t('Saved "{name}"',{name:docPath(doc.id)??doc.name}));
       if(marks.length||liveEdits){snapshot();setData(out);setMarks([]);setEdits([]);setSelId(null);setRotation(0);setSaved({data:out,rotation:0})}
       else setSaved({data,rotation});
@@ -1760,7 +1901,7 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
   },[doc.id,doc.dirty,isPdf,dirtyPdf,patchDoc]);
   useLayoutEffect(()=>{
     if(!isPdf)return;
-    return registerSaver(doc.id,{snapshot:async()=>({data:await current(),name:doc.name}),save:savePdf});
+    return registerSaver(doc.id,{snapshot:async()=>({data:await current(),name:doc.name}),save:()=>savePdf()});
   });
   // Mỗi lần đánh dấu / xoay trang: ghi nhận để tự động lưu
   useEffect(()=>{ if(isPdf && dirtyPdf) markChanged(doc.id); },[isPdf,dirtyPdf,data,marks,rotation,doc.id,edits]);
@@ -1920,7 +2061,7 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
     return page;
   }
   let body;
-  if (ooView) body = <OnlyofficeDoc ref={ooRef} mode="view" name={doc.name} data={data} flash={flash} />;
+  if (ooView) body = <OnlyofficeDoc ref={ooRef} mode="view" name={doc.name} data={data} flash={flash} onPrint={openPrint} />;
   else if (ooKind && oo === null) body = <OpenProgress name={doc.name} stage="prepare" />;
   else switch (viaServer ? 'convert' : doc.fmt.engine) {
     case 'pdf': body = <PdfView onMobileWidth={measureWidth} rotation={rotation} targetPage={targetPage} data={data} zoom={zoom} onInfo={setInfo} tool={tool} color={hlColor} marks={marks}
@@ -1939,18 +2080,19 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
 
   const qat = active && qatEl && createPortal(
     <>
-      <QatButton icon="save" title={t('Save a Copy')} onClick={async () => { if(isPdf) await savePdf(); else download(await current(),doc.name); }} />
+      <QatButton icon="save" title={isPdf ? t('Save (Ctrl+S)') : t('Save a Copy')} onClick={async () => { if(isPdf) await savePdf(); else download(await current(),doc.name); }} />
       <QatButton icon="undo" title={t('Undo (Ctrl+Z)')} onClick={undo} disabled={!isPdf || !undoStack.length} />
       <QatButton icon="redo" title={t('Redo (Ctrl+Y)')} onClick={redo} disabled={!isPdf || !redoStack.length} />
       <QatButton icon="open" title={t('Open')} onClick={shared.onOpen} />
-      <QatButton icon="print" title={t('Print')} onClick={async () => printPdf(await makePdf())} />
+      <QatButton icon="print" title={t('Print')} onClick={() => openPrint()} />
     </>, qatEl);
 
   if (backstage) return (
     <>{qat}
       <Backstage key={bsN} mode="doc" accent={meta.color} initial={bsInitial} {...shared}
-        doc={{ name: doc.name, fmt: doc.fmt, size: data.byteLength, canSave: false, onSave: async () => { if(isPdf) await savePdf(); else download(await current(),doc.name); },
-          onClose, onBack: () => setBackstage(false), makePdf }} />
+        doc={{ id: doc.id, name: doc.name, fmt: doc.fmt, size: data.byteLength, onSave: isPdf ? () => savePdf() : undefined, onSaveAs: saveViewAs,
+          saveTypes: isPdf ? [{ ext: 'pdf', label: 'PDF' }] : [{ ext, label: t(doc.fmt.label) }, { ext: 'pdf', label: 'PDF' }],
+          onClose, onBack: () => setBackstage(false), makePdf: async () => printReady.current ?? makePdf() }} />
     </>
   );
 
@@ -1975,7 +2117,7 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
       {operation && active && <PdfTools action={operation} name={doc.name} data={data} marks={marks}
         rotation={rotation} open={onPdfCopy} close={() => setOperation(null)} />}
       <div className="ribbon">
-        <RibbonTabs fileColor={meta.color} onFile={() => setBackstage(true)} tab={tab} setTab={setTab}
+        <RibbonTabs fileColor={meta.color} onFile={() => openBackstage('info')} tab={tab} setTab={setTab}
           tabs={[{ k: 'home', label: t('Home') }, ...(isPdf && mobileHas('pdfEdit') ? [{ k: 'edit', label: t('Edit') }, { k: 'sign', label: t('Sign & Mark') }] : []), ...(ooView ? [] : [{ k: 'view', label: t('View') }])]}
           right={<><span className="app-name">{isPdf ? 'PDF' : t('Read-Only')}</span>
             {doc.fmt.engine === 'pptx' && canEdit && mobileHas('ai') && <button className="ai-btn" title={t('AI Assistant')} onClick={() => void enableEditing(true)}>✦ {t('AI')}</button>}
@@ -1985,10 +2127,10 @@ function DocWindow({ patchDoc, onPdfCopy, doc, active, qatEl, onEdit, onClose, f
             <>
               <Group label={t('File')}>
                 <Big icon="open" label={t('Open')} onClick={shared.onOpen} />
-                <Big icon="save" label={t('Save a Copy')} onClick={async () => { if(isPdf) await savePdf(); else download(await current(),doc.name); }} />
+                <Big icon="save" label={isPdf ? t('Save') : t('Save a Copy')} onClick={async () => { if(isPdf) await savePdf(); else download(await current(),doc.name); }} />
                 {pdf && <Big icon="pdf" label={t('Save as PDF')} onClick={() => download(pdf, doc.name.replace(/\.[^.]+$/, '.pdf'), 'application/pdf')} />}
                 {ooView && <Big icon="pdf" label={t('Save as PDF')} onClick={() => makePdf().then((b) => download(b, doc.name.replace(/\.[^.]+$/, '.pdf'), 'application/pdf'), (x) => flash((x as Error).message))} />}
-                <Big icon="print" label={t('Print')} onClick={async () => printPdf(await makePdf())} />
+                <Big icon="print" label={t('Print')} onClick={() => openPrint()} />
               </Group>
               {isPdf && <Group label="PDF">
                 <Big icon="rotatePdf" label={t('Rotate Right 90°')} onClick={()=>turn(90)} />
@@ -2180,7 +2322,11 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
   const [backstage, setBackstage] = useState(false);
   const [bsInitial, setBsInitial] = useState<BsPage>('info');
   const [bsN, setBsN] = useState(0);
-  useEffect(() => { if (!backstage) setBsInitial('info'); }, [backstage]);
+  // Tệp PDF trình soạn ONLYOFFICE vừa dựng khi bấm nút In của nó (cả tài liệu hoặc chỉ vùng chọn): trang In dùng đúng tệp này
+  const printSrc = useRef<Promise<ArrayBuffer> | null>(null);
+  useEffect(() => { if (!backstage) { setBsInitial('info'); printSrc.current = null; } }, [backstage]);
+  /** Mọi nút In và Ctrl+P đều mở trang In của app (Tệp > In), không gọi hộp thoại in của hệ thống */
+  const openPrint = (src?: Promise<ArrayBuffer>) => { printSrc.current = src ?? null; setBsInitial('print'); setBsN((n) => n + 1); setBackstage(true); };
   const [preview, setPreview] = useState<PrintPages | null>(null);
   const [info, setInfo] = useState('');
   const [status, setStatus] = useState<WriterStatus>({ page: 1, pages: 1, words: 0 });
@@ -2237,6 +2383,8 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
         if (!r) return false;
         shown = r.path ?? r.name;
         onSaved(data, r.name);
+        // Người dùng sửa tiếp trong lúc tệp đang được ghi xuống đĩa: phần sửa đó chưa nằm trong tệp, tài liệu vẫn là chưa lưu
+        if (ed.current?.changedAfter?.(data)) onDirty();
       }
       flash(t('Saved "{name}"', { name: shown }));
       setBackstage(false);
@@ -2263,7 +2411,7 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const c = combo(e);
-      const page = (p: BsPage) => { e.preventDefault(); setBsInitial(p); setBsN((n) => n + 1); setBackstage(true); };
+      const page = (p: BsPage) => { e.preventDefault(); printSrc.current = null; setBsInitial(p); setBsN((n) => n + 1); setBackstage(true); };
       if (c === 'Ctrl+S') { e.preventDefault(); save(); }
       // Ctrl+F2: Xem trước khi in (trình soạn cũ có cửa sổ xem trước riêng; còn lại mở trang In như Word / Excel)
       else if (c === 'Ctrl+F2' && isWriter && !ooWriter) { e.preventDefault(); showPreview(); }
@@ -2291,7 +2439,7 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
       <QatButton icon="undo" title={t('Undo (Ctrl+Z)')} onClick={() => ed.current?.undo?.()} />
       <QatButton icon="redo" title={t('Redo (Ctrl+Y)')} onClick={() => ed.current?.redo?.()} />
       <QatButton icon="open" title={t('Open')} onClick={shared.onOpen} />
-      <QatButton icon="print" title={t('Print')} onClick={() => { setBsInitial('print'); setBsN((n) => n + 1); setBackstage(true); }} />
+      <QatButton icon="print" title={t('Print')} onClick={() => openPrint()} />
     </>, qatEl);
 
   // App di động: menu chỉnh sửa gọn. Điện thoại chỉ thẻ Trang đầu; máy tính bảng thêm Chèn. Thẻ ngữ cảnh (Bảng, Ảnh) vẫn hiện.
@@ -2316,8 +2464,8 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
       {qat}
       {backstage && (
         <Backstage key={bsN} mode="doc" accent={meta.color} initial={bsInitial} {...shared}
-          doc={{ id: doc.id, name: saveName, fmt: doc.fmt, size: doc.data?.byteLength, status: isWriter && !ooWriter ? status : undefined, canSave: true,
-            onSave: save, onSaveAs: (n: string, ty: string, to?: string) => { void saveAs(n, ty, true, to); }, saveTypes, onClose, onBack: () => setBackstage(false), makePdf: (o?: SheetPrintOpts) => ed.current!.pdf!(o), sheetPrint: !isWriter,
+          doc={{ id: doc.id, name: saveName, fmt: doc.fmt, size: doc.data?.byteLength, status: isWriter && !ooWriter ? status : undefined, 
+            onSave: save, onSaveAs: (n: string, ty: string, to?: string) => saveAs(n, ty, true, to), saveTypes, onClose, onBack: () => setBackstage(false), makePdf: (o?: SheetPrintOpts) => printSrc.current ?? ed.current!.pdf!(o), sheetPrint: !isWriter,
             makePages: isWriter && !ooWriter ? () => ed.current!.pages!() : undefined }} />
       )}
       <div className={`docwin kind-${doc.fmt.kind}${ooWriter ? ' oo-doc' : ''}${IS_MOBILE_APP ? ' m-edit' : ''}`} style={{ ['--accent' as string]: meta.color, display: backstage ? 'none' : undefined }}>
@@ -2340,7 +2488,7 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
             {isWriter && oo === null
               ? <OpenProgress name={doc.name} stage="prepare" />
               : ooWriter
-              ? <OnlyofficeDoc ref={ed} mode="edit" name={doc.name} data={doc.data} onDirty={onDirty} onSave={save} flash={flash}
+              ? <OnlyofficeDoc ref={ed} mode="edit" name={doc.name} data={doc.data} onDirty={onDirty} onSave={save} onPrint={openPrint} flash={flash}
                   aiOpen={aiOpen} onAiClose={() => toggleAi(false)} onAiSettings={() => { setBsInitial('options'); setBackstage(true); }} />
               : isWriter
               ? <WriterEditor ref={ed} name={doc.name} data={doc.data} onDirty={onDirty} convert={convert} flash={flash}
@@ -2356,7 +2504,7 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
             <div className="preview-bar">
               <b>{t('Print Preview')}</b> — {t('Exactly as printed or opened in Word')}
               <span className="spacer" />
-              <button onClick={() => printTo(preview, getChosenPrinter())}>{t('Print')}</button>
+              <button onClick={() => { setPreview(null); openPrint(); }}>{t('Print')}</button>
               <button onClick={() => saveAs(saveName.replace(/\.[^.]+$/, '.pdf'), 'pdf')}>{t('Save as PDF')}</button>
               <button className="primary" onClick={() => setPreview(null)}>{t('Close')}</button>
             </div>
@@ -2460,21 +2608,30 @@ function UserNameField() {
 type SlideFrame = Window & {
   initSlides: (name: string, data: ArrayBuffer | undefined, callbacks: {
     dirty: () => void; open: () => void; toggleAi?: () => void;
-    save: (data: ArrayBuffer, name: string, dirty: boolean) => Promise<boolean>;
+    /** Lệnh In trong trình soạn (Ctrl+P...): app mở trang In của mình thay cho hộp thoại in của trình duyệt */
+    print?: () => void;
+    /** Nút Tệp của trình soạn mở trang Tệp của app */
+    fileTab?: { label: string; open: () => void };
+    save: (data: ArrayBuffer, name: string, dirty: boolean, as?: { to?: string }) => Promise<string | false>;
   }) => Promise<void>;
   saveSlides: () => Promise<boolean>;
   snapshotSlides?: () => Promise<{ data: ArrayBuffer; name: string }>;
   setSlidesAiActive?: (on: boolean) => void;
+  /** Lệnh In: trong app là mở trang In (gọi lại print ở trên) */
   printSlides?: () => void;
+  /** Các trang chiếu đã vẽ sẵn cho trang In của app (xem slidePrint.ts) */
+  slidePrintPages?: () => SlidePrint;
   undoSlides?: () => void;
   redoSlides?: () => void;
   startSlideShow?: (fromCurrent: boolean) => void;
-  openFileTab?: () => void;
+  /** Lưu Như: xuất .pptx với tên mới, to: nơi lưu đã chọn sẵn */
+  saveSlidesAs?: (name: string, to?: string) => Promise<boolean>;
   slidesAi?: SlidesAiApi;
 };
-function PresentationWindow({ doc, active, qatEl, shared, onDirty, onSave, onFail, onOpen, onClose }: {
-  doc: OpenDoc; active: boolean; qatEl: HTMLDivElement | null; shared: Shared; onDirty: () => void; onFail: () => void; onOpen: () => void; onClose: () => void;
-  onSave: (data: ArrayBuffer, name: string, dirty: boolean) => Promise<boolean>;
+function PresentationWindow({ doc, active, qatEl, shared, flash, onDirty, onSave, onFail, onOpen, onClose }: {
+  doc: OpenDoc; active: boolean; qatEl: HTMLDivElement | null; shared: Shared; flash: (m: string) => void; onDirty: () => void; onFail: () => void; onOpen: () => void; onClose: () => void;
+  /** Trả về tên tệp đã lưu, false khi người dùng bấm Hủy hoặc lỗi. as: Lưu Như (to: nơi lưu đã chọn sẵn) */
+  onSave: (data: ArrayBuffer, name: string, dirty: boolean, as?: { to?: string }) => Promise<string | false>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   // Phím tắt của app bấm trong khung Trình chiếu (Ctrl+N, Ctrl+W, Ctrl+Tab, F1...) được chuyển ra app
@@ -2489,7 +2646,13 @@ function PresentationWindow({ doc, active, qatEl, shared, onDirty, onSave, onFai
     save: async () => !!(await (frame.current?.contentWindow as SlideFrame | null)?.saveSlides?.()),
   }));
   const [aiOpen, setAiOpen] = useState(!!doc.openAi);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Trang Tệp của app (In, Tùy chọn...). Khung trình soạn vẫn được giữ bên dưới, chỉ ẩn đi: gỡ khung là mất nội dung đang sửa,
+  // và trang In cần khung còn bố cục để dựng các trang chiếu.
+  const [bs, setBs] = useState<{ page: BsPage; n: number } | null>(null);
+  const openBs = (page: BsPage) => setBs((b) => ({ page, n: (b?.n ?? 0) + 1 }));
+  const bsOpen = useRef(false);
+  bsOpen.current = !!bs;
+  useEffect(() => () => dropSlidePages(doc.id), [doc.id]);
   useEffect(() => {
     (frame.current?.contentWindow as SlideFrame | null)?.setSlidesAiActive?.(aiOpen);
   }, [aiOpen]);
@@ -2499,9 +2662,13 @@ function PresentationWindow({ doc, active, qatEl, shared, onDirty, onSave, onFai
       const win = frame.current?.contentWindow as SlideFrame | null;
       const c = combo(e);
       if (c === 'Ctrl+S') { e.preventDefault(); win?.saveSlides?.(); }
+      // Trang In của app (Tệp > In): trình soạn gọi lại print() đã trao lúc khởi tạo
       else if (c === 'Ctrl+P' || c === 'Ctrl+F2') { e.preventDefault(); win?.printSlides?.(); }
+      // Đang ở trang Tệp (trình soạn bị che): không bắt đầu trình chiếu hay mở thẻ Tệp của trình soạn
+      else if (bsOpen.current || IS_MOBILE_APP && !c.includes('F5')) return;
       else if (c === 'F5' || c === 'Shift+F5') { e.preventDefault(); win?.startSlideShow?.(e.shiftKey); }
-      else if (c === 'Alt+F') { e.preventDefault(); win?.openFileTab?.(); }
+      else if (c === 'Alt+F') { e.preventDefault(); openBs('info'); }
+      else if (c === 'F12' || c === 'Ctrl+Shift+S') { e.preventDefault(); openBs('saveas'); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -2516,38 +2683,56 @@ function PresentationWindow({ doc, active, qatEl, shared, onDirty, onSave, onFai
       <QatButton icon="open" title={t('Open')} onClick={onOpen} />
       <QatButton icon="print" title={t('Print')} onClick={() => slideWin()?.printSlides?.()} />
     </>, qatEl);
-  if (settingsOpen) {
-    return (
-      <>{qat}
-      <Backstage mode="doc" accent={KIND_META.slides.color} initial="options" {...shared}
-        doc={{ name: doc.name, fmt: doc.fmt, size: doc.data?.byteLength, canSave: true,
-          onSave: () => (frame.current?.contentWindow as SlideFrame | null)?.saveSlides?.(),
-          onClose, onBack: () => setSettingsOpen(false) }} />
-      </>
-    );
-  }
+  // Các trang chiếu (không tính trang ẩn) cho trang In: trình soạn vẽ sẵn, app xem trước và in
+  const printPages = (): PrintPages => {
+    const sp = slideWin()?.slidePrintPages?.();
+    return sp ? slidePages(doc.id, sp) : { html: '', w: 1280, h: 720, count: 0 };
+  };
+  const saveSlidesAs = async (name: string, type: string, to?: string): Promise<boolean> => {
+    if (type !== 'pdf') return !!(await slideWin()?.saveSlidesAs?.(name, to));
+    try {
+      const pdf = await pagesToPdf(printPages());
+      if (!pdf) { flash(t('In the print dialog, choose "Save as PDF" as the printer.')); return false; }
+      const r = await saveOut(doc.id, pdf, name, { mime: 'application/pdf', copy: true, to });
+      if (!r) return false;
+      flash(t('Saved "{name}"', { name: r.path ?? r.name }));
+      return true;
+    } catch (e) { flash(t("Couldn't save: {e}", { e: (e as Error).message })); return false; }
+  };
   return (
-    <div className="slides-main">
+    <div className="slides-win">
       {qat}
-      <iframe ref={frame} title={t('GreenLight Presentation')} allowFullScreen
-        src={'/slides/index.html?lang=' + lang} style={{ flex: 1, border: 0, width: '100%', minWidth: 0, minHeight: 0 }}
-        onLoad={async () => {
-          const win = frame.current?.contentWindow as SlideFrame | null;
-          if (!win) return;
-          unforward.current?.();
-          unforward.current = forwardKeys(win.document, ['Ctrl+S', 'Ctrl+O', 'Ctrl+P']);
-          try {
-            await win.initSlides(doc.name, doc.data, { dirty: onDirty, save: onSave, open: onOpen, toggleAi: () => setAiOpen((v) => !v) });
-            win.setSlidesAiActive?.(aiOpen);
-          }
-          catch { onFail(); }
-        }} />
-      {aiOpen && (
-        <Suspense fallback={null}>
-          <AiPanel slides={() => (frame.current?.contentWindow as SlideFrame | null)?.slidesAi ?? null}
-            onClose={() => setAiOpen(false)} onOpenSettings={() => setSettingsOpen(true)} />
-        </Suspense>
+      {bs && (
+        <Backstage key={bs.n} mode="doc" accent={KIND_META.slides.color} initial={bs.page} {...shared}
+          doc={{ id: doc.id, name: doc.name, fmt: doc.fmt, size: doc.data?.byteLength,
+            onSave: async () => !!(await slideWin()?.saveSlides?.()), onSaveAs: saveSlidesAs,
+            saveTypes: [{ ext: 'pptx', label: t('PowerPoint Presentation') }, { ext: 'pdf', label: 'PDF' }],
+            onClose, onBack: () => setBs(null), makePages: printPages }} />
       )}
+      <div className={`slides-main${bs ? ' behind' : ''}`}>
+        <iframe ref={frame} title={t('GreenLight Presentation')} allowFullScreen
+          src={'/slides/index.html?lang=' + lang} style={{ flex: 1, border: 0, width: '100%', minWidth: 0, minHeight: 0 }}
+          onLoad={async () => {
+            const win = frame.current?.contentWindow as SlideFrame | null;
+            if (!win) return;
+            unforward.current?.();
+            unforward.current = forwardKeys(win.document, ['Ctrl+S', 'Ctrl+O', 'Ctrl+P']);
+            try {
+              // App di động không in và không có trang Tệp (xem mobile.css): không trao print, trình soạn giữ cách cũ của nó
+              await win.initSlides(doc.name, doc.data, { dirty: onDirty, save: onSave, open: onOpen, toggleAi: () => setAiOpen((v) => !v),
+                print: IS_MOBILE_APP ? undefined : () => openBs('print'),
+                fileTab: IS_MOBILE_APP ? undefined : { label: t('File'), open: () => openBs('info') } });
+              win.setSlidesAiActive?.(aiOpen);
+            }
+            catch { onFail(); }
+          }} />
+        {aiOpen && (
+          <Suspense fallback={null}>
+            <AiPanel slides={() => (frame.current?.contentWindow as SlideFrame | null)?.slidesAi ?? null}
+              onClose={() => setAiOpen(false)} onOpenSettings={() => openBs('options')} />
+          </Suspense>
+        )}
+      </div>
     </div>
   );
 }

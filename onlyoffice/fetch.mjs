@@ -149,6 +149,15 @@ for (const patch of SDK_PATCHES[`${ver.version}.${ver.build}`] || []) {
 }
 if (!SDK_PATCHES[`${ver.version}.${ver.build}`]) console.warn('CHÚ Ý: chưa có bản vá tên kiểu cho phiên bản ONLYOFFICE này (xem SDK_PATCHES trong fetch.mjs).');
 
+// 6b) Thứ tự nạp mã của trình soạn: app.js gọi GL_OO_require (gl/shim.js, có giải thích) thay cho require ở lần nạp hơn 160 tệp cùng lúc
+for (const app of ['documenteditor', 'spreadsheeteditor']) {
+  const p = path.join(apps, app, 'main', 'app.js');
+  const src = await fs.readFile(p, 'utf8');
+  const find = /\brequire\((?=\[\s*'common\/main\/lib\/mods\/dropdown',)/g;
+  if ((src.match(find) || []).length !== 1) throw new Error(`Không vá được thứ tự nạp trong ${p}: chỗ cần tìm không xuất hiện đúng một lần`);
+  await fs.writeFile(p, src.replace(find, '(window.GL_OO_require || require)('));
+}
+
 // 7) Bỏ trình soạn mã Monaco (25 MB, chỉ dùng cho hộp thoại Macro mà app đã tắt)
 await fs.rm(path.join(stage, 'editors', 'web-apps', 'vendor', 'monaco'), { recursive: true, force: true });
 

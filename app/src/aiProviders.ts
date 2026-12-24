@@ -17,7 +17,8 @@ const OPENAI = 'https://api.openai.com/v1';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 
 export interface ToolDef { name: string; description?: string; input_schema: unknown }
-export type UserPart = { type: 'text'; text: string } | { type: 'image'; media: string; data: string } | { type: 'pdf'; data: string; name: string };
+/** snapshot: bản chụp tài liệu lúc hỏi, bỏ khỏi hội thoại khi có câu hỏi mới (aiHistory.ts) */
+export type UserPart = { type: 'text'; text: string; snapshot?: boolean } | { type: 'image'; media: string; data: string; snapshot?: boolean } | { type: 'pdf'; data: string; name: string };
 export interface ToolCall { id: string; name: string; input: Record<string, unknown> | null }
 export interface ToolResult { id: string; name: string; content: string; isError?: boolean }
 export interface TurnResult { text: string; tools: ToolCall[]; stop: 'end' | 'tool' | 'length' | 'refusal'; tokens: number }

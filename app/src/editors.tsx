@@ -48,6 +48,8 @@ import cfEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css';
 import { greenTheme } from '@univerjs/presets';
 import { SheetRibbon, SheetContextMenu, usePicturePicker, applyHeadings } from './sheetRibbon';
+import { PasteSpecialDialog, installSheetKeys, runPaste } from './sheetPasteUi';
+import { keepSelectionInside } from './sheetPaste';
 import { useEditor, EditorContent, Node as TNode, Extension, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { OrderedList } from '@tiptap/extension-list';
@@ -60,6 +62,8 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { blankWorkbook, readWorkbook, writeWorkbook, type CellComment } from './sheetio';
+import { forgetParsed, parseSheet, type ParsedSheet } from './sheetParse';
+import { OpenProgress, clearOpenStart } from './openProgress';
 import { installFilterExtras } from './sheetFilter';
 import { autoFitRows } from './sheetLayout';
 import { getUserName } from './user';
@@ -97,6 +101,11 @@ export interface EditorHandle {
   save(name?: string): Promise<ArrayBuffer>;
   /** Xuất PDF. null = đã mở hộp thoại in của trình duyệt (người dùng chọn Lưu thành PDF). */
   pdf?(opts?: SheetPrintOpts): Promise<ArrayBuffer | null>;
+  /**
+   * Tài liệu có đổi sau lúc xuất bản `data` (kết quả của save) không. Lưu xong mà có thì tài liệu vẫn là "chưa lưu":
+   * người dùng gõ tiếp trong lúc app còn đang ghi tệp xuống đĩa. Trình soạn nào không theo dõi được thì bỏ trống.
+   */
+  changedAfter?(data: ArrayBuffer): boolean;
   /** Các trang để in / xem trước (Writer) */
   pages?(): PrintPages;
   undo?(): void;
@@ -134,8 +143,21 @@ export const SheetEditor = forwardRef<EditorHandle, SheetProps>(function SheetEd
     });
     return () => { live = false; };
   }, []);
+  // Đọc tệp ở luồng phụ (sheetParse.ts), xong mới dựng bảng tính: cửa sổ không bị đứng khi mở tệp lớn
+  const [parsed, setParsed] = useState<{ sheet?: ParsedSheet; err?: string } | null>(null);
+  useEffect(() => {
+    if (!file?.data) return;
+    let live = true;
+    const bytes = file.data;
+    parseSheet(bytes, name).then((sheet) => { if (live) { forgetParsed(bytes); setParsed({ sheet }); } }, (e: unknown) => {
+      if (live) { forgetParsed(bytes); clearOpenStart(name); setParsed({ err: String((e as Error)?.message || e) }); }
+    });
+    return () => { live = false; };
+  }, [file]);
   if (!file) return <div className="loading">{t('Converting {fmt}…', { fmt: name.replace(/^.*\./, '.').toLowerCase() })}</div>;
-  return <SheetEditorCore ref={ref} {...props} data={file.data} />;
+  if (parsed?.err) return <div className="error-box"><b>{t('Spreadsheet error')}</b><p>{parsed.err}</p></div>;
+  if (file.data && !parsed) return <OpenProgress name={name} stage="prepare" />;
+  return <SheetEditorCore ref={ref} {...props} data={file.data} parsed={parsed?.sheet} />;
 });
 
 // Gỡ chỉ mục phụ thuộc công thức nhanh hơn (xem univerPatch.ts) cho trường hợp tính ngay trên luồng giao diện
@@ -143,20 +165,22 @@ patchUniverRTree();
 // Không dừng lần tính toàn bộ khi mở tệp mỗi khi có thay đổi mới (xem univerPatch.ts)
 patchUniverFormulaTrigger();
 
-const SheetEditorCore = forwardRef<EditorHandle, SheetProps>(function SheetEditorCore({ ribbonTab = 'home', name, data, active = true, onDirty, onInfo, convert, onPrintPreview, flash, zoom, setZoom, aiOpen, onAiClose, onAiSettings }, ref) {
+const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedSheet }>(function SheetEditorCore({ ribbonTab = 'home', name, data, parsed, active = true, onDirty, onInfo, convert, onPrintPreview, flash, zoom, setZoom, aiOpen, onAiClose, onAiSettings }, ref) {
   const pages = useRef(new Map<string, PageSetup>()); // thiết lập trang theo id trang tính
   const loading = useRef(true);
   const onInfoRef = useRef(onInfo);
   onInfoRef.current = onInfo;
   const [selPic, setSelPic] = useState<string | null>(null);
   const [hfOpen, setHfOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [psOpen, setPsOpen] = useState<PageSetupTab | null>(null);
   const hostWrap = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onPrintPreview, setHfOpen, flash });
-  cb.current = { onPrintPreview, setHfOpen, flash };
+  const cb = useRef({ onPrintPreview, setHfOpen, setPasteOpen, flash });
+  cb.current = { onPrintPreview, setHfOpen, setPasteOpen, flash };
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<FUniver | null>(null);
   const computing = useRef(false);
+  const firstParsed = useRef(parsed);
   const [err, setErr] = useState('');
 
   useEffect(() => {
@@ -191,8 +215,11 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps>(function SheetEdito
           UniverSheetsSortPreset(), UniverSheetsFilterPreset(), UniverSheetsConditionalFormattingPreset(),
           UniverSheetsDataValidationPreset(), UniverSheetsHyperLinkPreset()],
       });
-      const fileComments: CellComment[] = [];
-      const wbData = data ? readWorkbook(data, name, fileComments) : blankWorkbook(name);
+      // Kết quả đọc ở luồng phụ chỉ dùng được một lần (Univer sửa thẳng vào nó); dựng lại lần nữa thì đọc lại từ tệp
+      const ready = firstParsed.current;
+      firstParsed.current = undefined;
+      const fileComments: CellComment[] = ready?.comments ?? [];
+      const wbData = ready?.wb ?? (data ? readWorkbook(data, name, fileComments) : blankWorkbook(name));
       // Tên người viết bình luận = Tên người dùng trong Tùy chọn
       try {
         // Chỉ đổi tên hiển thị, giữ nguyên mã người dùng mặc định (mã khác sẽ bị coi là không có quyền sửa)
@@ -239,6 +266,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps>(function SheetEdito
       const sub = wb?.onCommandExecuted((cmd) => {
         // 2 = thay đổi dữ liệu; bỏ qua kết quả tính công thức ghi vào ô (có sourceFormulaData): tệp vừa mở chưa bị sửa
         if (cmd.type === 2 && !loading.current && !(cmd.params && typeof cmd.params === 'object' && 'sourceFormulaData' in cmd.params)) onDirty();
+        if (/^sheet\.mutation\.remove-(rows?|col)/.test(cmd.id)) keepSelectionInside(univerAPI);
         sheetInfo();
       });
       sheetInfo();
@@ -293,11 +321,12 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps>(function SheetEdito
       const s1 = f.calculationStart(() => { computing.current = true; });
       const s2 = f.calculationEnd(() => { computing.current = false; });
       api.current = univerAPI;
+      const offKeys = installSheetKeys(univerAPI, { openDialog: () => cb.current.setPasteOpen(true), flash: (m) => cb.current.flash?.(m) });
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__glUniver = univerAPI;
       // Hủy ngoài chu kỳ render của React để tránh cảnh báo unmount đồng bộ
       disposeAll = () => {
         try { void Promise.resolve(univerAPI.executeCommand('ui.operation.close-find-dialog')).catch(() => {}); } catch { /* ignore */ }
-        sub?.dispose(); s1.dispose(); s2.dispose(); s3.dispose(); s4.dispose(); offFilter();
+        sub?.dispose(); s1.dispose(); s2.dispose(); s3.dispose(); s4.dispose(); offFilter(); offKeys();
         setTimeout(() => { univer.dispose(); worker?.terminate(); }, 0);
       };
     } catch (e) { worker?.terminate(); setErr(String(e)); }
@@ -473,17 +502,18 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps>(function SheetEdito
       <div className="ribbon sheet-ribbon">
         <SheetRibbon api={getApi} tab={ribbonTab} flash={flash} onPrintPreview={onPrintPreview} openHF={() => setHfOpen(true)}
           zoom={zoom} setZoom={(z) => { curSheet()?.zoom(z); setZoom?.(z); }} insertPicture={picker.open}
-          page={curPage} setPage={setCurPage} openPageSetup={(tab) => setPsOpen(tab ?? 'page')} />
+          page={curPage} setPage={setCurPage} openPageSetup={(tab) => setPsOpen(tab ?? 'page')} openPasteSpecial={() => setPasteOpen(true)} />
       </div>
       <div className="sheet-body">
         <div className="univer-host" ref={host} />
-        <SheetContextMenu api={getApi} host={host} flash={flash} />
+        <SheetContextMenu api={getApi} host={host} flash={flash} openPasteSpecial={() => setPasteOpen(true)} />
         {aiOpen && <Suspense fallback={<aside className="ai-panel"><div className="loading">{t('Loading…')}</div></aside>}>
           <AiPanel sheet={getApi} onClose={() => onAiClose?.()} onOpenSettings={() => onAiSettings?.()} />
         </Suspense>}
       </div>
       {pic && <SheetPictureBar key={selPic} pic={pic} alt={altText.current.get(selPic!) ?? ''}
         onAlt={(v) => { altText.current.set(selPic!, v); onDirty(); }} onDirty={onDirty} flash={(m) => flash?.(m)} />}
+      {pasteOpen && <PasteSpecialDialog onClose={() => setPasteOpen(false)} onPick={(o) => runPaste(api.current, o, flash)} />}
       {hfOpen && <HeaderFooterDialog sheetName={curSheet()?.getSheetName() ?? ''} fileName={name}
         value={pages.current.get(curSheet()?.getSheetId() ?? '') ?? {}}
         onCancel={() => setHfOpen(false)}

@@ -47,6 +47,10 @@ export interface SlidesAiApi {
     align?: 'left' | 'center' | 'right' | 'justify'; valign?: 'top' | 'middle' | 'bottom'; line_spacing?: number; link?: string; font?: string;
     art?: string; rows?: string[][]; chart?: Record<string, unknown>;
     rotation?: number; flip_h?: boolean; flip_v?: boolean;
+    shape?: string; fill?: string; gradient_to?: string; gradient_angle?: number; transparency?: number;
+    stroke_color?: string; stroke_width?: number; stroke_dash?: 'solid' | 'dashed' | 'dotted';
+    shadow?: string; glow?: string; soft_edge?: number; reflection?: boolean;
+    brightness?: number; contrast?: number; recolor?: string;
   }) => void;
   addText: (opts: {
     slide_number: number; text: string; x?: number; y?: number; w?: number; h?: number;
@@ -78,6 +82,8 @@ export const SLIDES_SYSTEM = `You are the AI assistant built into GreenLight Pre
 - Keep existing slides and formatting unless asked to replace them. After editing, reply with 1-2 short sentences summarizing what changed. Every edit can be undone with Ctrl+Z.`;
 
 const T = (x: Anthropic.Beta.BetaTool): Anthropic.Beta.BetaTool => ({ ...x, eager_input_streaming: true });
+/** Trùng với SHAPES trong app/slides/extras.js */
+const SHAPE_IDS = ['rect', 'roundRect', 'ellipse', 'triangle', 'rtTriangle', 'diamond', 'parallelogram', 'trapezoid', 'pentagon', 'hexagon', 'octagon', 'decagon', 'star4', 'star5', 'star6', 'star8', 'rightArrow', 'leftArrow', 'upArrow', 'downArrow', 'leftRightArrow', 'upDownArrow', 'homePlate', 'chevron', 'plus', 'heart', 'teardrop', 'corner', 'halfFrame', 'flowChartTerminator', 'flowChartDocument', 'flowChartManualInput', 'wedgeRectCallout', 'wedgeEllipseCallout', 'line', 'arrow'];
 export const SLIDES_TOOLS: Anthropic.Beta.BetaTool[] = [
   T({ name: 'read_deck', description: 'Return the current presentation JSON (call again after edits if needed).', input_schema: { type: 'object', properties: {}, additionalProperties: false } }),
   T({
@@ -142,7 +148,7 @@ export const SLIDES_TOOLS: Anthropic.Beta.BetaTool[] = [
   }),
   T({
     name: 'update_slide_item',
-    description: 'Update text, position, size (pt for text), color (#rrggbb), style (bold, italic, underline, strikethrough), horizontal/vertical alignment, line spacing, hyperlink, rotation angle or flip of an existing item.',
+    description: 'Update text, position, size (pt for text), color (#rrggbb), style (bold, italic, underline, strikethrough), horizontal/vertical alignment, line spacing, hyperlink, rotation angle or flip of an existing item; also the look of a shape, text box or picture: fill, gradient, transparency (fade), outline, shadow, glow, soft edges, reflection, picture brightness/contrast/recolour, or change it to another shape. For text inside a shape (inside_shape is set) color changes the text and the look properties change the shape around it.',
     input_schema: {
       type: 'object',
       properties: {
@@ -164,6 +170,21 @@ export const SLIDES_TOOLS: Anthropic.Beta.BetaTool[] = [
         rotation: { type: 'number', description: 'Absolute clockwise rotation in degrees (0 = upright)' },
         flip_h: { type: 'boolean', description: 'Flip horizontally (text glyphs are never mirrored, like PowerPoint)' },
         flip_v: { type: 'boolean', description: 'Flip vertically (text turns upside down)' },
+        shape: { type: 'string', enum: SHAPE_IDS.filter((x) => x !== 'line' && x !== 'arrow'), description: 'Change a shape into another shape, or crop a picture to a shape (pictures: straight-edged shapes, roundRect, ellipse, rect)' },
+        fill: { type: 'string', description: 'Fill colour (#rrggbb) of a shape or the background of a text box; "none" removes it' },
+        gradient_to: { type: 'string', description: 'End colour (#rrggbb) of a gradient fill that starts at the shape colour; "" removes the gradient' },
+        gradient_angle: { type: 'number', description: '90 = left to right, 180 = top to bottom, default 135' },
+        transparency: { type: 'number', description: 'Fade in percent: 0 = solid, 50 = half see-through, 100 = invisible. Works for shapes, pictures, lines and text' },
+        stroke_color: { type: 'string', description: 'Outline colour (#rrggbb); "none" removes the outline' },
+        stroke_width: { type: 'number', description: 'Outline width in px (canvas units)' },
+        stroke_dash: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+        shadow: { type: 'string', enum: ['none', 'soft', 'strong', 'right', 'left', 'up', 'hard'] },
+        glow: { type: 'string', description: 'Glow colour (#rrggbb) or "none"' },
+        soft_edge: { type: 'number', description: 'Soft edge radius in px, 0 = off (shapes and pictures)' },
+        reflection: { type: 'boolean' },
+        brightness: { type: 'number', description: 'Picture brightness, -100 to 100 (0 = original)' },
+        contrast: { type: 'number', description: 'Picture contrast, -100 to 100 (0 = original)' },
+        recolor: { type: 'string', description: 'Picture recolour: "none", "grayscale", "black_white", "sepia", or a #rrggbb tint' },
       },
       required: ['slide_number', 'item_index'],
       additionalProperties: false,
@@ -194,7 +215,7 @@ export const SLIDES_TOOLS: Anthropic.Beta.BetaTool[] = [
       type: 'object',
       properties: {
         slide_number: { type: 'integer' },
-        shape: { type: 'string', enum: ['rect', 'roundRect', 'ellipse', 'triangle', 'rtTriangle', 'diamond', 'parallelogram', 'trapezoid', 'pentagon', 'hexagon', 'octagon', 'star5', 'rightArrow', 'leftArrow', 'upArrow', 'downArrow', 'chevron', 'plus', 'heart', 'wedgeRectCallout', 'line', 'arrow'] },
+        shape: { type: 'string', enum: SHAPE_IDS },
         x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' },
         color: { type: 'string' },
       },

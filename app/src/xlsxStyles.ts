@@ -6,11 +6,12 @@
 // Ghi: hậu xử lý tệp xlsx do SheetJS tạo (viết lại styles.xml và thuộc tính s của từng ô).
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
-import { lang } from './i18n';
+import { lang } from './lang';
 
 /* ======================= Tiện ích XML ======================= */
 type Style = Record<string, unknown>;
-const unesc = (s: string) => s
+// Phần lớn giá trị không có thực thể &...; -> trả ngay (hàm này chạy hàng trăm nghìn lần khi mở tệp lớn)
+const unesc = (s: string) => !s.includes('&') ? s : s
   .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -33,17 +34,38 @@ const truthy = (v?: string) => v != null && v !== '0' && v !== 'false';
 /** Phần tử bật/tắt kiểu <b/>, <b val="0"/> */
 const flag = (xml: string, tag: string) => { const e = first(xml, tag); return e ? (e.a.val == null || truthy(e.a.val)) : false; };
 
+type ZipEntry = { content?: Uint8Array | number[] };
+/** Các tệp đã giải nén khi SheetJS đọc sổ (XLSX.read với bookFiles) — dùng lại để khỏi giải nén cả gói lần thứ hai */
+export type BookFiles = { keys?: string[]; files?: Record<string, ZipEntry> };
 /** Đọc các tệp trong gói xlsx bằng bộ giải nén của SheetJS (đồng bộ) */
-function openZip(data: ArrayBuffer) {
-  const cfb = XLSX.CFB.read(new Uint8Array(data), { type: 'array' }) as unknown as { FullPaths: string[]; FileIndex: { content?: Uint8Array | number[] }[] };
+function openZip(data: ArrayBuffer, book?: BookFiles) {
+  const byPath = new Map<string, ZipEntry>();
+  const add = (p: string, e: ZipEntry | undefined) => { const k = p.replace(/^(Root Entry)?\/+/i, '').toLowerCase(); if (e && !byPath.has(k)) byPath.set(k, e); };
+  if (book?.keys?.length && book.files) for (const k of book.keys) add(k, book.files[k]);
+  else {
+    const cfb = XLSX.CFB.read(new Uint8Array(data), { type: 'array' }) as unknown as { FullPaths: string[]; FileIndex: ZipEntry[] };
+    cfb.FullPaths.forEach((p, i) => add(p, cfb.FileIndex[i]));
+  }
   const dec = new TextDecoder('utf-8');
   return (path: string) => {
-    const want = '/' + path.replace(/^\//, '').toLowerCase();
-    const i = cfb.FullPaths.findIndex((p) => p.toLowerCase().endsWith(want));
-    const c = i >= 0 ? cfb.FileIndex[i]?.content : undefined;
+    const want = path.replace(/^\//, '').toLowerCase();
+    let e = byPath.get(want);
+    if (!e) for (const [k, v] of byPath) if (k.endsWith('/' + want)) { e = v; break; }
+    const c = e?.content;
     return c ? dec.decode(c instanceof Uint8Array ? c : Uint8Array.from(c)) : undefined;
   };
 }
+/** Giá trị một thuộc tính của thẻ (nhanh hơn attrs() khi chỉ cần vài thuộc tính của hàng trăm nghìn ô) */
+function attr1(tag: string, name: string): string | undefined {
+  const i = tag.indexOf(` ${name}="`);
+  if (i < 0) return undefined;
+  const st = i + name.length + 3, ed = tag.indexOf('"', st);
+  return ed < 0 ? undefined : unesc(tag.slice(st, ed));
+}
+/** Khóa ô "hàng, cột" dạng số cho Map (Excel có tối đa 16384 cột) */
+const COLS = 16384;
+export const cellKey = (r: number, c: number) => r * COLS + c;
+export const cellOf = (k: number): [number, number] => [Math.floor(k / COLS), k % COLS];
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 function resolvePath(base: string, target: string) {
   if (target.startsWith('/')) return target.slice(1);
@@ -268,7 +290,18 @@ export function maxDigitWidth(st?: { ff?: unknown; fs?: unknown } | null): numbe
 
 /* ======================= Đọc trang tính ======================= */
 const colIndex = (s: string) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
-function decodeRef(ref: string) { const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(ref.trim()); return m ? { r: +m[2] - 1, c: colIndex(m[1]) } : null; }
+function decodeRef(ref: string) {
+  // Đường nhanh cho địa chỉ thường gặp ("AB12"), không dùng biểu thức chính quy
+  let i = 0, c = 0, r = 0;
+  for (; i < ref.length; i++) { const k = ref.charCodeAt(i); if (k < 65 || k > 90) break; c = c * 26 + k - 64; }
+  if (i > 0 && i < ref.length) {
+    let j = i;
+    for (; j < ref.length; j++) { const k = ref.charCodeAt(j); if (k < 48 || k > 57) break; r = r * 10 + k - 48; }
+    if (j === ref.length) return { r: r - 1, c: c - 1 };
+  }
+  const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(ref.trim());
+  return m ? { r: +m[2] - 1, c: colIndex(m[1]) } : null;
+}
 function decodeSqref(sq: string) {
   return sq.trim().split(/\s+/).map((p) => {
     const [a, b] = p.split(':'); const s = decodeRef(a), e = b ? decodeRef(b) : s;
@@ -278,7 +311,7 @@ function decodeSqref(sq: string) {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export type SheetFormat = {
-  cellStyle: Map<string, number>; // "r,c" -> chỉ số xf
+  cellStyle: Map<number, number>; // cellKey(r, c) -> chỉ số xf
   rowStyle: Map<number, number>; colStyle: Map<number, number>;
   maxR: number; maxC: number;
   defaultRowHeight?: number; defaultColWidth?: number; // px
@@ -288,7 +321,7 @@ export type SheetFormat = {
   /** Quy tắc định dạng có điều kiện chỉ giữ để ghi lại khi lưu, không đưa vào Univer (xem readCF) */
   cfKeep?: unknown[];
   autoFilter?: AutoFilterRaw;
-  rich: Map<string, RichRun[]>; // "r,c" -> chữ nhiều kiểu trong một ô
+  rich: Map<number, RichRun[]>; // cellKey(r, c) -> chữ nhiều kiểu trong một ô
 };
 /** Điều kiện lọc của một cột trong <autoFilter> (cột tuyệt đối, tính từ 0) */
 export type FilterColRaw = {
@@ -477,9 +510,9 @@ function readDV(xml: string) {
 }
 
 /** Đọc toàn bộ định dạng của tệp xlsx; trả null nếu không phải gói OOXML */
-export function readXlsxFormat(data: ArrayBuffer): WorkbookFormat | null {
+export function readXlsxFormat(data: ArrayBuffer, book?: BookFiles): WorkbookFormat | null {
   let get: (p: string) => string | undefined;
-  try { get = openZip(data); } catch { return null; }
+  try { get = openZip(data, book); } catch { return null; }
   const wbXml = get('xl/workbook.xml');
   if (!wbXml) return null;
   const ctx: Ctx = { theme: readTheme(get), indexed: [...INDEXED] };
@@ -490,6 +523,7 @@ export function readXlsxFormat(data: ArrayBuffer): WorkbookFormat | null {
   const { xfs, dxfs, defaultFont } = readStyles(get, ctx);
   const styles: Record<string, Style> = {};
   xfs.forEach((s, i) => { if (Object.keys(s).length) styles['x' + i] = s; });
+  const xfNames = xfs.map((_, i) => !!styles['x' + i]); // kiểu thứ i có định dạng gì không
   const wbRels = rels(get('xl/_rels/workbook.xml.rels'));
   // Chuỗi dùng chung có nhiều kiểu chữ (vd. tên công ty đỏ đậm, địa chỉ xanh nhỏ trong cùng một ô)
   const sstPath = [...wbRels.values()].find((x) => /sharedStrings\.xml$/i.test(x));
@@ -501,7 +535,13 @@ export function readXlsxFormat(data: ArrayBuffer): WorkbookFormat | null {
     const rid = sh.a['r:id'] ?? sh.a.id;
     const target = rid ? wbRels.get(rid) : undefined;
     const path = target ? resolvePath('xl/workbook.xml', target) : '';
-    const xml = (path && get(path)) || '';
+    const full = (path && get(path)) || '';
+    // Tách riêng phần dữ liệu ô (chiếm gần hết tệp): các phần khác chỉ cần tìm trong phần còn lại, nhanh hơn nhiều với tệp lớn
+    const head = /<sheetData\b[^>]*>/.exec(full);
+    const dataAt = head && !head[0].endsWith('/>') ? head.index + head[0].length : -1;
+    const dataEnd = dataAt >= 0 ? full.indexOf('</sheetData>', dataAt) : -1;
+    const sd = dataEnd >= 0 ? full.slice(dataAt, dataEnd) : '';
+    const xml = dataEnd >= 0 ? full.slice(0, dataAt) + full.slice(dataEnd) : full;
     const f: SheetFormat = { cellStyle: new Map(), rowStyle: new Map(), colStyle: new Map(), maxR: 0, maxC: 0, cf: [], dv: [], rich: new Map() };
     if (sh.a.state === 'hidden' || sh.a.state === 'veryHidden') f.hidden = true;
     for (const c of elems(first(xml, 'cols')?.body ?? '', 'col')) {
@@ -509,31 +549,38 @@ export function readXlsxFormat(data: ArrayBuffer): WorkbookFormat | null {
       const lo = +c.a.min - 1, hi = Math.min(+c.a.max - 1, lo + 255);
       for (let i = lo; i <= hi; i++) f.colStyle.set(i, +c.a.style);
     }
-    const sd = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(xml)?.[1] ?? '';
+    // Thẻ viết khác thường (có dấu cách quanh dấu =): đọc thuộc tính bằng cách chậm mà chắc
+    const odd = /\s=|=\s/;
+    const get1 = (tag: string, name: string) => (odd.test(tag) ? attrs(tag)[name] : attr1(tag, name));
     let curRow = -1, col = -1;
-    for (const m of sd.matchAll(/<(row|c)\b([^>]*?)\/?>/g)) {
-      const a = attrs(m[2]);
+    const tagRe = /<(row|c)\b([^>]*)>/g;
+    for (let m = tagRe.exec(sd); m; m = tagRe.exec(sd)) {
+      const a = m[2], ref = get1(a, 'r'), sx = get1(a, 's');
       if (m[1] === 'row') {
-        curRow = a.r ? +a.r - 1 : curRow + 1; col = -1;
-        if (a.s && truthy(a.customFormat) && +a.s > 0) f.rowStyle.set(curRow, +a.s);
+        curRow = ref ? +ref - 1 : curRow + 1; col = -1;
+        if (sx && +sx > 0 && truthy(get1(a, 'customFormat'))) f.rowStyle.set(curRow, +sx);
         continue;
       }
-      const p = a.r ? decodeRef(a.r) : { r: curRow, c: col + 1 };
+      const p = ref ? decodeRef(ref) : { r: curRow, c: col + 1 };
       if (!p || p.r < 0) continue;
       col = p.c;
-      if (((a.t === 's' && sstRich.length) || a.t === 'inlineStr') && !m[0].endsWith('/>')) {
-        const at = m.index! + m[0].length, end = sd.indexOf('</c>', at);
-        const body = end > 0 ? sd.slice(at, end) : '';
-        const runs = a.t === 's' ? sstRich[+(/<(?:\w+:)?v>\s*(\d+)/.exec(body)?.[1] ?? -1)] : parseRuns(first(body, 'is')?.body ?? '', ctx);
-        if (runs) f.rich.set(`${p.r},${p.c}`, runs);
+      if (!a.endsWith('/')) {
+        const t = get1(a, 't');
+        if ((t === 's' && sstRich.length) || t === 'inlineStr') {
+          const at = m.index + m[0].length, end = sd.indexOf('</c>', at);
+          const body = end > 0 ? sd.slice(at, end) : '';
+          const runs = t === 's' ? sstRich[+(/<(?:\w+:)?v>\s*(\d+)/.exec(body)?.[1] ?? -1)] : parseRuns(first(body, 'is')?.body ?? '', ctx);
+          if (runs) f.rich.set(cellKey(p.r, p.c), runs);
+        }
       }
-      const xf = +(a.s ?? 0);
-      if (xf > 0 && styles['x' + xf]) {
-        f.cellStyle.set(`${p.r},${p.c}`, xf);
-        f.maxR = Math.max(f.maxR, p.r); f.maxC = Math.max(f.maxC, p.c);
-      } else if (!xf && styles.x0 && (f.rowStyle.has(p.r) || f.colStyle.has(p.c))) {
+      const xf = +(sx ?? 0);
+      if (xf > 0 && xfNames[xf]) {
+        f.cellStyle.set(cellKey(p.r, p.c), xf);
+        if (p.r > f.maxR) f.maxR = p.r;
+        if (p.c > f.maxC) f.maxC = p.c;
+      } else if (!xf && xfNames[0] && (f.rowStyle.has(p.r) || f.colStyle.has(p.c))) {
         // Ô có trong tệp mà không ghi kiểu = kiểu mặc định (xf 0), không lấy kiểu của cả hàng/cột như ô trống
-        f.cellStyle.set(`${p.r},${p.c}`, 0);
+        f.cellStyle.set(cellKey(p.r, p.c), 0);
       }
     }
     const fp = first(xml, 'sheetFormatPr')?.a;

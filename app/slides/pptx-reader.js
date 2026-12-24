@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { SHADOWS, SEPIA, withAlpha, pathShape, polygonOf } from './style.js';
 
 const MIME = {
   png: 'image/png',
@@ -56,6 +57,12 @@ function directAll(n, k) {
   if (!n) return out;
   for (const c of n.children) if (c.localName === k) out.push(c);
   return out;
+}
+
+/** Độ rõ (0..1) của màu trong một nút tô màu */
+function alphaOf(n) {
+  const v = Number(one(n, 'alpha')?.getAttribute('val') ?? 100000) / 100000;
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
 }
 
 export function typeface(name) {
@@ -180,15 +187,19 @@ function readGradient(gradNode, rgb) {
     .map((g) => ({
       pos: Number(g.getAttribute('pos') || 0) / 1000,
       color: rgb(g),
+      a: alphaOf(g),
     }))
     .filter((s) => s.color)
     .sort((a, b) => a.pos - b.pos);
   if (!gs.length) return null;
   const ang = Number(one(gradNode, 'lin')?.getAttribute('ang') || 0) / 60000;
   const cssAng = (ang + 90) % 360;
+  // Mọi điểm màu mờ như nhau thì là độ mờ chung của hình; khác nhau thì ghi vào từng màu
+  const even = gs.every((s) => Math.abs(s.a - gs[0].a) < 0.004);
   return {
     first: gs[0].color,
-    css: `linear-gradient(${Math.round(cssAng)}deg, ${gs.map((s) => `${s.color} ${Math.round(s.pos)}%`).join(', ')})`,
+    opacity: even ? gs[0].a : 1,
+    css: `linear-gradient(${Math.round(cssAng)}deg, ${gs.map((s) => `${even ? s.color : withAlpha(s.color, s.a)} ${Math.round(s.pos)}%`).join(', ')})`,
   };
 }
 
@@ -248,6 +259,7 @@ export function readParagraphs(body, o, pt, oneFn, allFn, rgb) {
         bold: get(r, 'b', get(def, 'b', 0)) === 1,
         italic: get(r, 'i', 0) === 1,
         underline: r?.getAttribute('u') === 'sng',
+        ...(/^(sng|dbl)Strike$/.test(r?.getAttribute('strike') || '') ? { strike: true } : {}),
         font: typeface(oneFn(r, 'latin')?.getAttribute('typeface') || o.font),
         ...(highlight ? { highlight } : {}),
       });
@@ -269,6 +281,9 @@ export function readParagraphs(body, o, pt, oneFn, allFn, rgb) {
     };
   });
   o.value = o.paragraphs.map((p) => p.runs.map((r) => r.value).join('')).join('\n');
+  // Cả hộp chữ mờ như nhau thì là độ mờ của hộp chữ
+  const alphas = allFn(body, 'r').filter((r) => oneFn(r, 't')?.textContent.trim()).map((r) => alphaOf(direct(direct(r, 'rPr'), 'solidFill')));
+  if (alphas.length && alphas[0] < 1 && alphas.every((a) => Math.abs(a - alphas[0]) < 0.004)) o.opacity = alphas[0];
   const lead = o.paragraphs.flatMap((p) => p.runs).find((r) => r.value.trim());
   if (lead) Object.assign(o, { ...lead, value: o.value, align: o.paragraphs[0].align });
 }
@@ -527,7 +542,7 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
       const c = { l: clamp('l'), t: clamp('t'), r: clamp('r'), b: clamp('b') };
       if (c.l || c.t || c.r || c.b) crop = c;
     }
-    return { data: dataUrl, crop };
+    return { data: dataUrl, crop, blip };
   }
 
   async function readBackground(doc, links, rgb, s) {
@@ -581,19 +596,74 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
       strokeColor: color,
       strokeWidth: width,
       strokeDash: dash,
+      alpha: alphaOf(sf),
       ...(headEnd && headEnd !== 'none' ? { headEnd } : {}),
       ...(tailEnd && tailEnd !== 'none' ? { tailEnd } : {}),
     };
   }
 
-  function readShadow(prop) {
-    const eff = prop && direct(prop, 'effectLst');
-    const outShdw = eff && direct(eff, 'outerShdw');
-    if (!outShdw) return '';
-    const blur = Number(outShdw.getAttribute('blurRad') || 0);
+  function readShadow(outShdw, pt) {
+    const get = (k) => Number(outShdw.getAttribute(k) || 0);
+    const blur = get('blurRad');
     const alpha = Number(one(outShdw, 'alpha')?.getAttribute('val') ?? 40000);
+    // Đúng một trong các kiểu bóng của app thì giữ nguyên kiểu đó
+    const k = pt / 12700, rad = (get('dir') / 60000) * (Math.PI / 180), dist = get('dist') * k;
+    const near = (a, b) => Math.abs(a - b) < 1.2;
+    for (const [id, sh] of Object.entries(SHADOWS)) {
+      if (near(dist * Math.cos(rad), sh.dx) && near(dist * Math.sin(rad), sh.dy) && near((blur * k) / 2, sh.blur) && Math.abs(alpha / 100000 - sh.a) < 0.03) return id;
+    }
     return blur >= 95000 || alpha >= 45000 ? 'strong' : 'soft';
   }
+
+  /** Bóng, phát sáng, viền mềm, phản chiếu */
+  function readEffects(prop, rgb, pt) {
+    const eff = prop && direct(prop, 'effectLst');
+    if (!eff) return {};
+    const px = (n, k) => (Number(n.getAttribute(k) || 0) * pt) / 12700;
+    const sh = direct(eff, 'outerShdw'), glow = direct(eff, 'glow'), soft = direct(eff, 'softEdge');
+    const color = glow && rgb(glow), size = glow ? Math.round(px(glow, 'rad') / 1.2) : 0;
+    return {
+      ...(sh ? { shadow: readShadow(sh, pt) } : {}),
+      ...(color && size ? { glow: color, ...(size !== 10 ? { glowSize: size } : {}) } : {}),
+      ...(soft && px(soft, 'rad') >= 1 ? { soft: Math.round(px(soft, 'rad')) } : {}),
+      ...(direct(eff, 'reflection') ? { reflect: true } : {}),
+    };
+  }
+
+  /** Độ mờ và chỉnh màu của ảnh */
+  function readPictureFx(blip, rgb) {
+    const out = {};
+    const amt = Number(direct(blip, 'alphaModFix')?.getAttribute('amt') ?? 100000) / 100000;
+    if (amt < 1) out.opacity = Math.max(0, amt);
+    if (direct(blip, 'grayscl')) out.recolor = 'gray';
+    if (direct(blip, 'biLevel')) out.recolor = 'bw';
+    const duo = direct(blip, 'duotone');
+    if (duo && duo.children.length === 2) {
+      const [a, b] = [...duo.children].map((c) => {
+        const box = c.ownerDocument.createElementNS(c.namespaceURI, 'a:x');
+        box.append(c.cloneNode(true));
+        return rgb(box);
+      });
+      if (a && b) out.recolor = `duo:${a}:${b}` === SEPIA ? SEPIA : `duo:${a}:${b}`;
+    }
+    const lum = direct(blip, 'lum');
+    for (const k of ['bright', 'contrast']) {
+      const v = Math.round(Number(lum?.getAttribute(k) || 0) / 1000);
+      if (v) out[k] = Math.max(-100, Math.min(100, v));
+    }
+    return out;
+  }
+
+  /** Độ mờ của nền và của viền: hai phần mờ như nhau thì chỉ ghi `opacity` */
+  function mixAlpha(fillA, stroke) {
+    const line = stroke ? stroke.alpha : fillA;
+    return { ...(fillA < 1 ? { opacity: fillA } : {}), ...(Math.abs(line - fillA) > 0.004 ? { strokeOpacity: line } : {}) };
+  }
+  const lineOf = (stroke) => {
+    if (!stroke) return {};
+    const { alpha: _, ...rest } = stroke;
+    return rest;
+  };
 
   function readShapeRadius(prst, prop, w, h) {
     if (!prst) return {};
@@ -741,18 +811,20 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
         const lnRef = direct(styleEl, 'lnRef');
         if (lnRef && lnRef.getAttribute('idx') !== '0') {
           const lnCol = rgb(lnRef);
-          if (lnCol) stroke = { strokeColor: lnCol, strokeWidth: 1, strokeDash: 'solid' };
+          if (lnCol) stroke = { strokeColor: lnCol, strokeWidth: 1, strokeDash: 'solid', alpha: 1 };
         }
       }
 
       const prst = (prop && one(prop, 'prstGeom')?.getAttribute('prst')) || '';
-      const shadow = readShadow(prop);
+      const effects = readEffects(prop, rgb, pt);
+      const boxesBefore = out.length;
       if (tag === 'pic') {
         const bf = direct(node, 'blipFill') || (prop && direct(prop, 'blipFill'));
         const loaded = await loadBlip(bf, links);
         if (loaded) {
           const rad = readShapeRadius(prst, prop, w, h);
           const clip = clipShape(prop, xf, one, all);
+          const fx = readPictureFx(loaded.blip, rgb);
           out.push({
             type: 'image',
             x,
@@ -761,10 +833,12 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
             h,
             data: loaded.data,
             ...(loaded.crop ? { crop: loaded.crop } : {}),
-            ...(clip ? { clip } : {}),
+            ...(clip ? { clip } : polygonOf(prst) ? { geom: prst, clip: polygonOf(prst) } : {}),
             ...rad,
-            ...(shadow ? { shadow } : {}),
-            ...(stroke || {}),
+            ...effects,
+            ...lineOf(stroke),
+            ...fx,
+            ...mixAlpha(fx.opacity ?? 1, stroke),
             ...baseMeta,
           });
         }
@@ -778,6 +852,7 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
         if (loaded) {
           const clip = clipShape(prop, xf, one, all);
           const rad = readShapeRadius(prst, prop, w, h);
+          const fx = readPictureFx(loaded.blip, rgb);
           out.push({
             type: 'image',
             x,
@@ -786,10 +861,12 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
             h,
             data: loaded.data,
             ...(loaded.crop ? { crop: loaded.crop } : {}),
-            ...(clip ? { clip } : {}),
+            ...(clip ? { clip } : polygonOf(prst) ? { geom: prst, clip: polygonOf(prst) } : {}),
             ...rad,
-            ...(shadow ? { shadow } : {}),
-            ...(stroke || {}),
+            ...effects,
+            ...lineOf(stroke),
+            ...fx,
+            ...mixAlpha(fx.opacity ?? 1, stroke),
             ...baseMeta,
           });
         }
@@ -812,8 +889,9 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
             y,
             w,
             h,
-            ...stroke,
-            ...(shadow ? { shadow } : {}),
+            ...lineOf(stroke),
+            ...effects,
+            ...(stroke.alpha < 1 ? { opacity: stroke.alpha } : {}),
             ...baseMeta,
           });
         }
@@ -825,8 +903,7 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
         sItem.strokeColor = fill;
         sItem.strokeWidth = Math.max(4, Math.round(Math.min(w, h) * adj));
         sItem.strokeDash = 'solid';
-        if (shadow) sItem.shadow = shadow;
-        Object.assign(sItem, baseMeta);
+        Object.assign(sItem, effects, baseMeta);
         out.push(sItem);
       } else if (!spBlip && (fill || grad || stroke)) {
         const sItem = shape(
@@ -843,17 +920,15 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
           sItem.custPts = cg.pts;
         } else {
           const clip = clipShape(prop, xf, one, all);
+          const def = pathShape(prst);
           if (clip) sItem.clip = clip;
+          else if (def) Object.assign(sItem, { geom: prst, svgPath: { w: 100, h: 100, d: def.d } });
         }
         if (grad) sItem.grad = grad.css;
-        if (solidNode) {
-          const alpha = Number(one(solidNode, 'alpha')?.getAttribute('val') ?? 100000) / 100000;
-          if (alpha < 1) sItem.opacity = alpha;
-        }
+        const fillA = solidNode ? alphaOf(solidNode) : grad ? grad.opacity : fill ? 1 : stroke.alpha;
+        Object.assign(sItem, mixAlpha(fillA, stroke));
         Object.assign(sItem, readShapeRadius(prst, prop, w, h));
-        if (shadow) sItem.shadow = shadow;
-        if (stroke) Object.assign(sItem, stroke);
-        Object.assign(sItem, baseMeta);
+        Object.assign(sItem, effects, lineOf(stroke), baseMeta);
         out.push(sItem);
       }
 
@@ -880,6 +955,8 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
           o.align = { ctr: 'center', r: 'right' }[one(body, 'pPr')?.getAttribute('algn')] || 'left';
           readParagraphs(body, o, pt, one, all, rgb);
           if (spid) o.sourceId = spid;
+          // Không có nền và viền thì hiệu ứng của hình là hiệu ứng của chữ
+          if (out.length === boxesBefore) Object.assign(o, effects);
           Object.assign(o, baseMeta);
           out.push(o);
         }

@@ -186,8 +186,8 @@ export function ImageWindow({ doc, active, qatEl, flash, shared, onClose, onDirt
   // Tự động lưu và hộp hỏi lưu khi đóng
   useLayoutEffect(() => registerSaver(doc.id, { snapshot: async () => ({ data: cur.data, name: cur.name }), save }));
 
-  const saveAs = useCallback(async (outName: string, type: string) => {
-    if (!url) return;
+  const saveAs = useCallback(async (outName: string, type: string, to?: string): Promise<boolean> => {
+    if (!url) return false;
     const mime = type === 'jpg' ? 'image/jpeg' : type === 'webp' ? 'image/webp' : 'image/png';
     const src = await toCanvas(url);
     let out = src;
@@ -200,12 +200,15 @@ export function ImageWindow({ doc, active, qatEl, flash, shared, onClose, onDirt
     }
     const buf = await canvasToArrayBuffer(out, mime);
     let r;
-    try { r = await saveOut(doc.id, buf, outName, { mime, as: true }); }
-    catch (e) { flash(t("Couldn't save: {e}", { e: (e as Error).message })); return; }
-    if (!r) return;
+    try { r = await saveOut(doc.id, buf, outName, { mime, as: true, to }); }
+    catch (e) { flash(t("Couldn't save: {e}", { e: (e as Error).message })); return false; }
+    if (!r) return false;
+    // Từ đây tệp đang mở là tệp mới: đổi tên trong lịch sử, nếu không lần Lưu sau vẫn dùng tên cũ và hỏi lại nơi lưu
+    const stem = (n: string) => n.replace(/\.[^.]+$/, '');
+    setHist((h) => ({ ...h, list: h.list.map((s, i) => (i === h.i ? { ...s, data: buf, name: r.name } : { ...s, name: stem(r.name) + s.name.slice(stem(s.name).length) })) }));
     await onSaved(buf, r.name);
     flash(t('Saved "{name}"', { name: r.path ?? r.name }));
-    setBackstage(false);
+    return true;
   }, [doc.id, url, onSaved, flash]);
 
   const makePdf = useCallback(async (): Promise<ArrayBuffer> => {
@@ -266,9 +269,9 @@ export function ImageWindow({ doc, active, qatEl, flash, shared, onClose, onDirt
             name: cur.name,
             fmt: doc.fmt,
             size: cur.data.byteLength,
-            canSave: true,
-            onSave: () => void save(),
-            onSaveAs: (name, type) => void saveAs(name, type),
+            id: doc.id,
+            onSave: save,
+            onSaveAs: saveAs,
             saveTypes: [
               { ext: 'png', label: t('PNG Image') },
               { ext: 'jpg', label: t('JPEG Image') },

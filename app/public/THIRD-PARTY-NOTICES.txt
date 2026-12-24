@@ -17795,7 +17795,7 @@ LibreOffice (server-side converter, not distributed with the app) - MPL-2.0
 https://www.libreoffice.org/about-us/licenses/
 
 ==============================================================================
-PDFium 161.0.8206.0 (chromium/8206) - PDF engine for sharp printing, Windows app only (GLPdfium.dll) - BSD-3-Clause and others
+PDFium 161.0.8206.0 (chromium/8206) - PDF engine for default printing, Windows app only (GLPdfium.dll) - BSD-3-Clause and others
 https://pdfium.googlesource.com/pdfium  Windows x64 build: https://github.com/bblanchon/pdfium-binaries (MIT)
 
 Copyright 2014 The PDFium Authors. Redistribution and use in source and binary forms, with or without modification, are permitted under the terms of the BSD 3-Clause license.
@@ -17811,9 +17811,9 @@ Copyright (C) Ascensio System SIA. ONLYOFFICE is a trademark of Ascensio System 
 GreenLight Office is a separate product with its own name. It contains a modified version of ONLYOFFICE Docs; it is not the original ONLYOFFICE software
 and is not affiliated with or endorsed by Ascensio System SIA.
 The Windows installer may include the ONLYOFFICE Docs editors (web-apps, sdkjs) and file converter (x2t), taken from the official release packages
-listed in onlyoffice/version.json and used under the GNU Affero General Public License version 3. GreenLight modifications (December 2026, client snapshot 2026-12-21): an adapter script
+listed in onlyoffice/version.json and used under the GNU Affero General Public License version 3. GreenLight modifications (December 2026, GreenLight Office 1.4.47): an adapter script
 (onlyoffice/gl/shim.js) is added to the editor pages so the editor runs on this computer without ONLYOFFICE Document Server; the help files and
-unused interface languages are removed. GreenLight patches the Word style preview in sdkjs/word/sdk-all.js and removes the Monaco editor. See onlyoffice/fetch.mjs and onlyoffice/README.md for the build instructions and changes. The full license text and the third-party notices of ONLYOFFICE
+unused interface languages are removed; the logo on the tab bar of the editor is hidden (ONLYOFFICE is credited in About GreenLight Office). GreenLight patches the Word style preview in sdkjs/word/sdk-all.js and one module-loading call in the app.js of the document and spreadsheet editors, and removes the Monaco editor. See onlyoffice/fetch.mjs and onlyoffice/README.md for the build instructions and changes. The full license text and the third-party notices of ONLYOFFICE
 are installed with the app in the folder onlyoffice\licenses. Source release and component tags:
 https://github.com/ONLYOFFICE/DocumentServer/tree/v10.0.0
 https://github.com/ONLYOFFICE/DesktopEditors/tree/v10.0.0

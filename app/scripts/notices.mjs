@@ -49,11 +49,11 @@ out.push('='.repeat(78), 'Microsoft.Web.WebView2 (Windows app only) - BSD-3-Clau
   '='.repeat(78), 'SharpCompress (Windows app only, reads .zip/.rar/.7z archives) - MIT', 'https://github.com/adamhathcock/sharpcompress', '',
   'Copyright (c) Adam Hathcock. Permission is hereby granted, free of charge, to any person obtaining a copy of this software, to deal in the Software without restriction, under the terms of the MIT license; the copyright notice and permission notice shall be included in all copies.', '',
   '='.repeat(78), 'LibreOffice (server-side converter, not distributed with the app) - MPL-2.0', 'https://www.libreoffice.org/about-us/licenses/', '');
-// PDFium (In nét, chỉ app Windows): desktop/installer/pdfium.json ghi đúng bản đóng kèm; build.ps1 cài kèm toàn văn giấy phép
+// PDFium (In mặc định, chỉ app Windows): desktop/installer/pdfium.json ghi đúng bản đóng kèm; build.ps1 cài kèm toàn văn giấy phép
 let pdfium = null;
 try { pdfium = JSON.parse(fs.readFileSync(path.join(root, '..', 'desktop', 'installer', 'pdfium.json'), 'utf8')); } catch { /* không có thư mục desktop */ }
 if (pdfium) {
-  out.push('='.repeat(78), `PDFium ${pdfium.version} (${pdfium.release}) - PDF engine for sharp printing, Windows app only (GLPdfium.dll) - BSD-3-Clause and others`,
+  out.push('='.repeat(78), `PDFium ${pdfium.version} (${pdfium.release}) - PDF engine for default printing, Windows app only (GLPdfium.dll) - BSD-3-Clause and others`,
     'https://pdfium.googlesource.com/pdfium  Windows x64 build: https://github.com/bblanchon/pdfium-binaries (MIT)', '',
     'Copyright 2014 The PDFium Authors. Redistribution and use in source and binary forms, with or without modification, are permitted under the terms of the BSD 3-Clause license.',
     'The PDFium build also contains FreeType (portions of this software are copyright (C) The FreeType Project, www.freetype.org; all rights reserved), libjpeg-turbo',
@@ -70,9 +70,9 @@ if (oo) {
     'GreenLight Office is a separate product with its own name. It contains a modified version of ONLYOFFICE Docs; it is not the original ONLYOFFICE software',
     'and is not affiliated with or endorsed by Ascensio System SIA.',
     'The Windows installer may include the ONLYOFFICE Docs editors (web-apps, sdkjs) and file converter (x2t), taken from the official release packages',
-    'listed in onlyoffice/version.json and used under the GNU Affero General Public License version 3. GreenLight modifications (December 2026, client snapshot 2026-12-21): an adapter script',
+    'listed in onlyoffice/version.json and used under the GNU Affero General Public License version 3. GreenLight modifications (December 2026, GreenLight Office ' + pkg.version + '): an adapter script',
     '(onlyoffice/gl/shim.js) is added to the editor pages so the editor runs on this computer without ONLYOFFICE Document Server; the help files and',
-    'unused interface languages are removed. GreenLight patches the Word style preview in sdkjs/word/sdk-all.js and removes the Monaco editor. See onlyoffice/fetch.mjs and onlyoffice/README.md for the build instructions and changes. The full license text and the third-party notices of ONLYOFFICE',
+    'unused interface languages are removed; the logo on the tab bar of the editor is hidden (ONLYOFFICE is credited in About GreenLight Office). GreenLight patches the Word style preview in sdkjs/word/sdk-all.js and one module-loading call in the app.js of the document and spreadsheet editors, and removes the Monaco editor. See onlyoffice/fetch.mjs and onlyoffice/README.md for the build instructions and changes. The full license text and the third-party notices of ONLYOFFICE',
     'are installed with the app in the folder onlyoffice\\licenses. Source release and component tags:',
     'https://github.com/ONLYOFFICE/DocumentServer/tree/v' + oo.version,
     'https://github.com/ONLYOFFICE/DesktopEditors/tree/v' + oo.version,

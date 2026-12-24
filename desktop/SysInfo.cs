@@ -27,6 +27,12 @@ namespace GreenLightOffice
             public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
         }
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool GlobalMemoryStatusEx([In, Out] MemStatus buf);
+        /// <summary>Dung lượng RAM (GB, làm tròn lên). Không đọc được thì trả 8 (coi như máy thường).</summary>
+        public static int TotalMemoryGb()
+        {
+            try { var m = new MemStatus(); if (GlobalMemoryStatusEx(m)) return (int)Math.Ceiling(m.TotalPhys / 1073741824.0); } catch { }
+            return 8;
+        }
 
         static readonly object gate = new object();
         static long prevIdle, prevTotal, prevRx, prevTx;

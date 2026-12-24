@@ -1,4 +1,4 @@
-// Kiểm thử trang In với "In nét" (PDFium, desktop/PdfiumPrint.cs) và "In tương thích" (cách cũ), không cần Windows:
+// Kiểm thử trang In với "In mặc định" (PDFium, desktop/PdfiumPrint.cs) và "In tương thích" (cách cũ), không cần Windows:
 // giả lập cầu nối chrome.webview của app Windows, ghi lại mọi lệnh giao diện gửi xuống, trả lời như vỏ app thật.
 // Chạy: cd app && npm run build && node test/print-direct.mjs
 // Không gửi gì ra ngoài: mọi yêu cầu tới máy khác localhost đều bị chặn (máy chủ đổi định dạng của Excel được giả lập).
@@ -125,6 +125,15 @@ async function print(page) {
   await page.locator('.print-big:not([disabled])').waitFor({ timeout: 60000 });
   await page.waitForTimeout(150);
 }
+/** Trang In không có nút gạt chế độ in: chỉ đổi được ở Tùy chọn > Chế độ in */
+const noSwitch = async (page) => check(await page.locator('.print-page [role=switch]').count() === 0, 'the Print page must not have a print mode switch');
+/** Từ trang In sang Tùy chọn, trả về khung Chế độ in */
+async function printMode(page, label = 'Options', title = 'Print mode') {
+  await page.locator('.backstage').getByText(label, { exact: true }).first().click();
+  const sec = page.locator('section.opt', { hasText: title });
+  await sec.waitFor({ timeout: 10000 });
+  return sec;
+}
 const noteText = (page) => page.locator('.print-sent').textContent({ timeout: 2000 }).catch(() => '');
 const errText = (page) => page.locator('.print-left .status.bad').textContent({ timeout: 2000 }).catch(() => '');
 
@@ -139,10 +148,10 @@ async function test(name, fn) {
   catch (e) { results.push([false, name]); console.log(`✗ ${name}: ${e.message}`); }
 }
 
-await test('In nét: gửi đúng tệp PDF, máy in, tên tài liệu; không in thêm bằng cách cũ', async () => {
+await test('In mặc định: gửi đúng tệp PDF, máy in, tên tài liệu; không in thêm bằng cách cũ', async () => {
   const page = await launch();
   await openPrint(page);
-  check(await page.locator('.print-sharp .gl-switch[aria-checked=true]').count() === 1, 'switch should be on by default');
+  await noSwitch(page);
   await print(page);
   const all = await sentFull(page);
   const d = of(all, 'direct-pdf-v1');
@@ -154,13 +163,13 @@ await test('In nét: gửi đúng tệp PDF, máy in, tên tài liệu; không i
   check(m.copies === 1 && m.duplex === 'one' && m.collate === 'yes' && m.pages === 'all', `job ${JSON.stringify({ ...m, data: '' })}`);
   check(Buffer.from(m.data, 'base64').equals(fourBytes), 'PDF bytes differ from the opened file');
   check(/^[a-z0-9]{1,20}$/.test(m.id), 'id ' + m.id);
-  check((await noteText(page)) === 'Sent to the printer with sharp printing.', 'note: ' + await noteText(page));
+  check((await noteText(page)) === 'Sent to the printer with default printing.', 'note: ' + await noteText(page));
   check(!(await errText(page)), 'error shown: ' + await errText(page));
   check(page.errors.length === 0, page.errors.join('; '));
   await page.context().close();
 });
 
-await test('In nét: số bản, hai mặt cạnh dài, không xếp bộ, trang 3,1,3', async () => {
+await test('In mặc định: số bản, hai mặt cạnh dài, không xếp bộ, trang 3,1,3', async () => {
   const page = await launch();
   await openPrint(page);
   await page.locator('.print-copies input').fill('3');
@@ -174,7 +183,7 @@ await test('In nét: số bản, hai mặt cạnh dài, không xếp bộ, trang
   await page.context().close();
 });
 
-await test('In nét: hai mặt cạnh ngắn, phạm vi 2-4', async () => {
+await test('In mặc định: hai mặt cạnh ngắn, phạm vi 2-4', async () => {
   const page = await launch();
   await openPrint(page);
   await pick(page, 'Print One Sided', 'Flip pages on short edge');
@@ -185,7 +194,7 @@ await test('In nét: hai mặt cạnh ngắn, phạm vi 2-4', async () => {
   await page.context().close();
 });
 
-await test('Bộ in nét trả "legacy" (ô biểu mẫu không vẽ được): tự in bằng cách cũ, báo lý do', async () => {
+await test('Bộ in mặc định trả "legacy" (ô biểu mẫu không vẽ được): tự in bằng cách cũ, báo lý do', async () => {
   const page = await launch({ replies: [{ state: 'legacy', reason: 'form' }] });
   await openPrint(page);
   await print(page);
@@ -196,11 +205,11 @@ await test('Bộ in nét trả "legacy" (ô biểu mẫu không vẽ được): 
   const pp = of(all, 'print-pages')[0];
   check(Math.abs(pp.width - 8.2678) < 0.02 && Math.abs(pp.height - 11.6929) < 0.02, `paper ${pp.width} x ${pp.height}`);
   check(unb64(pp.name64) === PRINTER, 'legacy printer');
-  check((await noteText(page)) === 'Sent with compatible printing because the PDF has form fields that sharp printing cannot draw.', 'note: ' + await noteText(page));
+  check((await noteText(page)) === 'Sent with compatible printing because the PDF has form fields that default printing cannot draw.', 'note: ' + await noteText(page));
   await page.context().close();
 });
 
-for (const [reason, text] of [['no-paper', 'the printer has no paper of the document size'], ['engine: load 126', 'the sharp printing engine is not available for this job'], ['virtual-printer', 'this printer saves to a file'], ['mixed-size', 'the pages have different paper sizes'], ['open 3', 'the sharp printing engine could not read this PDF']]) {
+for (const [reason, text] of [['no-paper', 'the printer has no paper of the document size'], ['engine: load 126', 'the default printing engine is not available for this job'], ['virtual-printer', 'this printer saves to a file'], ['mixed-size', 'the pages have different paper sizes'], ['open 3', 'the default printing engine could not read this PDF']]) {
   await test(`Lý do "${reason}" → in cách cũ, ghi chú đúng`, async () => {
     const page = await launch({ replies: [{ state: 'legacy', reason }] });
     await openPrint(page);
@@ -212,7 +221,7 @@ for (const [reason, text] of [['no-paper', 'the printer has no paper of the docu
   });
 }
 
-await test('Bộ in nét báo lỗi giữa chừng: không tự in lại, báo xem hàng đợi', async () => {
+await test('Bộ in mặc định báo lỗi giữa chừng: không tự in lại, báo xem hàng đợi', async () => {
   const page = await launch({ replies: [{ state: 'error', reason: 'page 2: render' }] });
   await openPrint(page);
   await print(page);
@@ -225,7 +234,7 @@ await test('Bộ in nét báo lỗi giữa chừng: không tự in lại, báo x
   await page.context().close();
 });
 
-await test('Bộ in nét đang bận / quá lâu: báo lỗi, không in cách cũ', async () => {
+await test('Bộ in mặc định đang bận / quá lâu: báo lỗi, không in cách cũ', async () => {
   for (const [reason, msg] of [['busy', 'Another print job is still being sent. Wait a moment, then press Print again.'], ['slow', 'The printer is taking a long time to accept the job. Check the printer queue before printing again.']]) {
     const page = await launch({ replies: [{ state: 'error', reason }] });
     await openPrint(page);
@@ -250,7 +259,7 @@ await test('Nút In bị khoá khi đang gửi: bấm liên tiếp chỉ gửi m
 });
 
 for (const [label, current, option] of [['lề', 'Document Margins', 'Normal Margins'], ['số trang mỗi tờ', '1 Page Per Sheet', '2 Pages Per Sheet'], ['khổ giấy', 'Document paper size', 'A5'], ['hướng giấy', 'As in Document', 'Landscape Orientation']]) {
-  await test(`Đổi ${label}: không gửi In nét, in cách cũ và nói rõ vì sao`, async () => {
+  await test(`Đổi ${label}: không gửi In mặc định, in cách cũ và nói rõ vì sao`, async () => {
     const page = await launch();
     await openPrint(page);
     await pick(page, current, option);
@@ -263,47 +272,38 @@ for (const [label, current, option] of [['lề', 'Document Margins', 'Normal Mar
   });
 }
 
-await test('Tắt In nét ở trang In: in cách cũ, nhớ lựa chọn sau khi mở lại', async () => {
+await test('Tùy chọn > Chế độ in: tắt In mặc định thì in cách cũ, nhớ lựa chọn sau khi mở lại, bật lại được', async () => {
   const page = await launch();
   await openPrint(page);
-  await page.locator('.print-sharp .gl-switch').click();
-  check(await page.locator('.print-sharp .gl-switch[aria-checked=false]').count() === 1, 'switch should be off');
-  check((await page.locator('.print-sharp b').textContent()) === 'Compatible printing (classic)', 'label');
+  let sec = await printMode(page);
+  check(await sec.locator('.gl-switch[aria-checked=true]').count() === 1, 'on by default');
+  check((await sec.locator('.print-mode b').textContent()) === 'Default printing', 'label on');
+  await sec.locator('.gl-switch').click();
+  check(await sec.locator('.gl-switch[aria-checked=false]').count() === 1, 'switch should be off');
+  check((await sec.locator('.print-mode b').textContent()) === 'Compatible printing (classic)', 'label off');
   check(await page.evaluate(() => localStorage.getItem('gl.print.directPdf.v1')) === 'legacy', 'stored value');
+  await openPrint(page);
+  await noSwitch(page);
   await print(page);
   let all = await sent(page);
   check(of(all, 'direct-pdf-v1').length === 0 && of(all, 'print-pages').length === 1, 'legacy only');
   check(!(await noteText(page)), 'no note when the user chose compatible printing');
-  await openPrint(page);
-  check(await page.locator('.print-sharp .gl-switch[aria-checked=false]').count() === 1, 'switch should stay off after reload');
-  await page.locator('.print-sharp .gl-switch').click();
+  sec = await printMode(page);
+  check(await sec.locator('.gl-switch[aria-checked=false]').count() === 1, 'switch should stay off after reload');
+  await sec.locator('.gl-switch').click();
   check(await page.evaluate(() => localStorage.getItem('gl.print.directPdf.v1')) === 'direct', 'stored value on');
+  await openPrint(page);
   await print(page);
   all = await sent(page);
   check(of(all, 'direct-pdf-v1').length === 1 && of(all, 'print-pages').length === 0, 'direct again');
+  check(page.errors.length === 0, page.errors.join('; '));
   await page.context().close();
 });
 
-await test('Tùy chọn > Chế độ in: cùng một lựa chọn với trang In', async () => {
-  const page = await launch();
-  await page.goto(BASE);
-  await page.locator('text=File').first().click();
-  await page.locator('.backstage >> text=Options').first().click().catch(async () => { await page.getByText('Options', { exact: true }).first().click(); });
-  const sec = page.locator('section.opt', { hasText: 'Print mode' });
-  await sec.waitFor({ timeout: 10000 });
-  check(await sec.locator('.gl-switch[aria-checked=true]').count() === 1, 'on by default');
-  await sec.locator('.gl-switch').click();
-  check(await page.evaluate(() => localStorage.getItem('gl.print.directPdf.v1')) === 'legacy', 'stored legacy');
-  check((await sec.locator('.print-sharp b').textContent()) === 'Compatible printing (classic)', 'label off');
-  await openPrint(page);
-  check(await page.locator('.print-sharp .gl-switch[aria-checked=false]').count() === 1, 'print page follows Options');
-  await page.context().close();
-});
-
-await test('Máy không có bộ in nét (__GL_DIRECT_PDF__=0): không có nút gạt, in cách cũ, không ghi chú', async () => {
+await test('Máy không có bộ in mặc định (__GL_DIRECT_PDF__=0): không có nút gạt, in cách cũ, không ghi chú', async () => {
   const page = await launch({ direct: 0 });
   await openPrint(page);
-  check(await page.locator('.print-sharp').count() === 0, 'switch must be hidden');
+  await noSwitch(page);
   await print(page);
   const all = await sent(page);
   check(of(all, 'direct-pdf-v1').length === 0 && of(all, 'print-pages').length === 1, 'legacy only');
@@ -311,15 +311,15 @@ await test('Máy không có bộ in nét (__GL_DIRECT_PDF__=0): không có nút 
   await page.getByText('Options', { exact: true }).first().click();
   const sec = page.locator('section.opt', { hasText: 'Print mode' });
   await sec.waitFor({ timeout: 10000 });
-  check((await sec.textContent()).includes('Sharp printing is not available on this computer'), 'Options note');
+  check((await sec.textContent()).includes('Default printing is not available on this computer'), 'Options note');
   check(await sec.locator('.gl-switch').count() === 0, 'no switch in Options');
   await page.context().close();
 });
 
-await test('Vỏ app cũ (không khai báo __GL_DIRECT_PDF__): như máy không có bộ in nét', async () => {
+await test('Vỏ app cũ (không khai báo __GL_DIRECT_PDF__): như máy không có bộ in mặc định', async () => {
   const page = await launch({ direct: null });
   await openPrint(page);
-  check(await page.locator('.print-sharp').count() === 0, 'switch must be hidden');
+  await noSwitch(page);
   await print(page);
   const all = await sent(page);
   check(of(all, 'direct-pdf-v1').length === 0 && of(all, 'print-pages').length === 1, 'legacy only');
@@ -348,10 +348,10 @@ await test('Xuất PDF ở trang In không đổi: tải đúng tệp', async ()
   await page.context().close();
 });
 
-await test('Excel: PDF của bảng tính đi In nét; đổi lề thì in cách cũ', async () => {
+await test('Excel: PDF của bảng tính đi In mặc định; đổi lề thì in cách cũ', async () => {
   const page = await launch();
   await openPrint(page, xlsxFile);
-  check(await page.locator('.print-sharp').count() === 1, 'switch shown for sheets');
+  await noSwitch(page);
   await print(page);
   let d = of(await sentFull(page), 'direct-pdf-v1');
   check(d.length === 1, 'direct x' + d.length);
@@ -366,7 +366,7 @@ await test('Excel: PDF của bảng tính đi In nét; đổi lề thì in cách
 });
 
 const sampleDocx = path.resolve(app, '..', 'onlyoffice', 'test', 'sample.docx');
-await test('Word ở chế độ xem bảo vệ: PDF đổi từ tệp Word đi In nét', async () => {
+await test('Word ở chế độ xem bảo vệ: PDF đổi từ tệp Word đi In mặc định', async () => {
   const page = await launch();
   await page.goto(BASE);
   await page.locator('input[type=file]').first().setInputFiles(sampleDocx);
@@ -374,7 +374,7 @@ await test('Word ở chế độ xem bảo vệ: PDF đổi từ tệp Word đi 
   await page.keyboard.press('Control+p');
   await page.locator('.print-preview .pdf-page canvas').first().waitFor({ timeout: 30000 });
   await page.waitForFunction((n) => document.querySelector('.print-left .pcard-txt b')?.textContent === n, PRINTER, { timeout: 20000 });
-  check(await page.locator('.print-sharp').count() === 1, 'switch shown');
+  await noSwitch(page);
   await print(page);
   const d = of(await sentFull(page), 'direct-pdf-v1');
   check(d.length === 1 && unb64(d[0].doc64) === 'sample.docx', 'direct ' + d.length);
@@ -384,7 +384,7 @@ await test('Word ở chế độ xem bảo vệ: PDF đổi từ tệp Word đi 
   await page.context().close();
 });
 
-await test('Word trình soạn cũ (trang dựng sẵn, vốn đã in nét): không đổi, vẫn in như trước', async () => {
+await test('Word trình soạn cũ (trang dựng sẵn, vốn đã nét): không đổi, vẫn in như trước', async () => {
   const page = await launch();
   await page.goto(BASE);
   await page.locator('input[type=file]').first().setInputFiles(sampleDocx);
@@ -393,7 +393,7 @@ await test('Word trình soạn cũ (trang dựng sẵn, vốn đã in nét): kh�
   await page.keyboard.press('Control+p');
   await page.locator('.print-page .pages-view').waitFor({ timeout: 20000 });
   await page.waitForFunction((n) => document.querySelector('.print-left .pcard-txt b')?.textContent === n, PRINTER, { timeout: 20000 });
-  check(await page.locator('.print-sharp').count() === 0, 'no switch on the classic Word print page');
+  await noSwitch(page);
   await print(page);
   const all = await sent(page);
   check(of(all, 'direct-pdf-v1').length === 0 && of(all, 'print-pages').length === 1, 'legacy print-pages only');
@@ -404,20 +404,23 @@ await test('Word trình soạn cũ (trang dựng sẵn, vốn đã in nét): kh�
 await test('Giao diện tiếng Việt: nhãn và ghi chú', async () => {
   const page = await launch({ lang: 'vi', replies: [{ state: 'sent' }, { state: 'legacy', reason: 'no-paper' }] });
   await openPrint(page);
-  check((await page.locator('.print-sharp b').textContent()) === 'In nét (mới)', 'label vi');
+  await noSwitch(page);
   await print(page);
-  check((await noteText(page)) === 'Đã gửi tới máy in bằng In nét.', 'note vi: ' + await noteText(page));
+  check((await noteText(page)) === 'Đã gửi tới máy in bằng In mặc định.', 'note vi: ' + await noteText(page));
   await print(page);
   check((await noteText(page)) === 'Đã in bằng In tương thích vì máy in không có khổ giấy của tài liệu.', 'note vi 2: ' + await noteText(page));
-  await page.locator('.print-sharp .gl-switch').click();
-  check((await page.locator('.print-sharp b').textContent()) === 'In tương thích (cách cũ)', 'label vi off');
+  const sec = await printMode(page, 'Tùy chọn', 'Chế độ in');
+  check((await sec.locator('.print-mode b').textContent()) === 'In mặc định', 'label vi');
+  check(!/in nét/i.test(await sec.textContent()), 'the old name "In mặc định" is still shown in Options');
+  await sec.locator('.gl-switch').click();
+  check((await sec.locator('.print-mode b').textContent()) === 'In tương thích (cách cũ)', 'label vi off');
   await page.context().close();
 });
 
 await test('Trình duyệt (không phải app Windows): không có nút gạt, in bằng hộp thoại trình duyệt', async () => {
   const page = await launch({ desktop: false });
   await openPrint(page);
-  check(await page.locator('.print-sharp').count() === 0, 'switch must be hidden');
+  await noSwitch(page);
   await page.locator('.print-big').click();
   await page.waitForSelector('iframe[src^="blob:"]', { state: 'attached', timeout: 5000 });
   await page.getByText('Options', { exact: true }).first().click();

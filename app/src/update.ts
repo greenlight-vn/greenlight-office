@@ -29,8 +29,25 @@ export function cmpVer(a: string, b: string) {
   return 0;
 }
 
+/** Kênh cập nhật của máy này: stable = bản ổn định (mặc định), beta = nhận cả bản thử nghiệm. Đổi ở Tùy chọn > Kênh cập nhật. */
+export type UpdateChannel = 'stable' | 'beta';
+const CHANNEL_KEY = 'gl.update.channel';
+export const getChannel = (): UpdateChannel => (localStorage.getItem(CHANNEL_KEY) === 'beta' ? 'beta' : 'stable');
+/** Đổi kênh: UpdateCenter bỏ thông báo của kênh cũ và hỏi lại máy chủ ngay */
+export function setChannel(c: UpdateChannel) { localStorage.setItem(CHANNEL_KEY, c); askUpdate(); }
+const ASK_EVENT = 'gl-update-ask';
+/** Mở khung cập nhật ngay nếu có bản mới. back: máy đang chạy bản thử nghiệm cao hơn, muốn cài lại bản ổn định thấp hơn. */
+export const askUpdate = (back = false) => { window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { back } })); };
+export function onAskUpdate(f: (back: boolean) => void) {
+  const h = (e: Event) => f(!!(e as CustomEvent<{ back: boolean }>).detail.back);
+  window.addEventListener(ASK_EVENT, h);
+  return () => window.removeEventListener(ASK_EVENT, h);
+}
+
 export interface Release {
   id: string; version: string; notes: string; publishedAt: string;
+  /** Bản này đang là ổn định hay thử nghiệm (máy chủ cũ không gửi: coi như ổn định) */
+  channel?: UpdateChannel;
   package: { size: number; sha256: string; url: string; version?: string } | null;
 }
 /** Cách cập nhật: install = tải và cài gói mới cho app máy tính; reload = chỉ cần tải lại giao diện. */
@@ -40,7 +57,7 @@ export async function fetchLatest(timeoutMs = 8000): Promise<Release | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const r = await fetch(`${getServer()}/api/update/latest`, { cache: 'no-store', signal: ctl.signal });
+    const r = await fetch(`${getServer()}/api/update/latest${getChannel() === 'beta' ? '?channel=beta' : ''}`, { cache: 'no-store', signal: ctl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     return j?.version ? j : null;
@@ -57,6 +74,9 @@ export function updateKind(rel: Release | null): UpdateKind | null {
   if (cmpVer(rel.version, WEB_VERSION) > 0) return 'reload';
   return null;
 }
+
+/** App Windows đang chạy bản cao hơn bản ổn định có bộ cài (vừa rời kênh thử nghiệm, hoặc bản thử nghiệm bị ngừng phát): có thể cài lại bản ổn định. */
+export const canGoBack = (rel: Release | null) => IS_DESKTOP && !!rel?.package && rel.channel !== 'beta' && cmpVer(rel.package.version ?? rel.version, SHELL_VERSION!) < 0;
 
 /* ---------- Cầu nối với vỏ máy tính ---------- */
 type Webview = { postMessage(m: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void; removeEventListener(t: 'message', f: (e: { data: unknown }) => void): void };

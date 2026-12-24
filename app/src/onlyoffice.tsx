@@ -7,9 +7,8 @@
 import { OpenProgress, OpenProgressStrip, clearOpenStart } from './openProgress';
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { APP_KEYS, combo } from './shortcuts';
-import { lang, t } from './i18n';
-import { getUserName } from './user';
-import { resolveTheme } from './theme';
+import { t } from './i18n';
+import { prepareFrame, stopSpareFrames, takeFrame, type DocsApi, type OoFrame } from './ooFrames';
 import type { EditorHandle } from './editors';
 import type { FormatInfo } from './formats';
 import { CURRENT_VERSION } from './update';
@@ -20,6 +19,7 @@ const AiPanel = lazy(() => import('./AiPanel').then((m) => ({ default: m.AiPanel
 const SHELL_BASE = (window as unknown as { __GL_ONLYOFFICE__?: string }).__GL_ONLYOFFICE__;
 export const OO_BASE = (SHELL_BASE || '/onlyoffice/').replace(/\/*$/, '/');
 const OO_ABS = new URL(OO_BASE, location.href).href;
+const OO_ORIGIN = new URL(OO_ABS).origin;
 
 /* ---------- Trình soạn Văn bản ---------- */
 // ONLYOFFICE là trình soạn Văn bản mặc định (không còn mục chọn trong Tùy chọn). Trình soạn cũ chỉ còn là đường lui:
@@ -83,10 +83,29 @@ function sniffName(name: string, data: ArrayBuffer): string {
   return name;
 }
 
+/** Tệp có ảnh chỉ là liên kết tới trang web (không nằm trong tệp) không */
+async function hasWebImages(data: ArrayBuffer): Promise<boolean> {
+  try {
+    const b = new Uint8Array(data);
+    if (b[0] === 0x50 && b[1] === 0x4b) {
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(data);
+      for (const f of Object.values(zip.files)) {
+        if (/\.rels$/i.test(f.name)) {
+          for (const [tag] of (await f.async('string')).matchAll(/<Relationship\b[^>]*>/g)) {
+            if (/\bTargetMode\s*=\s*["']External/i.test(tag) && /\/image["']/.test(tag) && /\bTarget\s*=\s*["']\s*(https?|ftp):/i.test(tag)) return true;
+          }
+        } else if (/^(content|styles)\.xml$/.test(f.name) && /<draw:image\b[^>]*xlink:href\s*=\s*["']\s*https?:/i.test(await f.async('string'))) return true;
+      }
+      return false;
+    }
+    // .rtf và trang web lưu thành .doc
+    const head = new TextDecoder('latin1').decode(b.subarray(0, 4 << 20));
+    return /INCLUDEPICTURE[^{}]{0,60}https?:|<img\b[^>]{0,600}\bsrc\s*=\s*["']?https?:/i.test(head);
+  } catch { return false; }
+}
+
 /* ---------- DocsAPI ---------- */
-interface DocEditor { downloadAs(format?: string): void; destroyEditor(): void }
-interface OoEvent<T = unknown> { data: T }
-type DocsApi = { DocEditor: new (id: string, config: Record<string, unknown>) => DocEditor };
 let apiPromise: Promise<DocsApi> | null = null;
 function loadApi(): Promise<DocsApi> {
   apiPromise ??= new Promise<DocsApi>((resolve, reject) => {
@@ -106,11 +125,42 @@ function loadApi(): Promise<DocsApi> {
 /** Nạp sẵn api.js của lõi lúc app rảnh (không báo lỗi: khi mở tài liệu sẽ nạp lại nếu hỏng). */
 export function preloadOnlyoffice() { void loadApi().catch(() => {}); }
 
+/**
+ * Dựng sẵn một khung trình soạn để tệp Văn bản mở sau đó hiện ngay (xem ooFrames.ts). Chỉ khi máy có lõi.
+ * now: đang mở một tệp Văn bản, nội dung chưa đọc xong.
+ */
+export async function prepareWriter(now = false): Promise<void> {
+  if (fallbackClassic || !(await ooInfo())) return;
+  await prepareFrame(loadApi, now);
+}
+
+let waitingAway = 0;
+/**
+ * Đang soạn thảo mà dựng thêm một khung thì máy khựng gần một giây: đợi lúc người dùng rời cửa sổ app
+ * (sang Explorer, mở hộp thoại chọn tệp...) rồi mới dựng khung cho tệp kế tiếp. Về Trang chủ thì App tự gọi prepareWriter.
+ */
+function prepareWhenAway() {
+  if (waitingAway) return;
+  waitingAway = window.setInterval(() => {
+    if (document.hasFocus()) return;
+    clearInterval(waitingAway); waitingAway = 0;
+    void prepareWriter();
+  }, 700);
+}
+
 async function post(path: string, body?: BodyInit): Promise<Response> {
   // Yêu cầu "đơn giản" (không tiêu đề riêng) để không cần bước kiểm tra CORS trước khi gửi
   const r = await fetch(OO_BASE + path, { method: 'POST', body });
   if (!r.ok) throw new Error((await r.text().catch(() => '')) || `HTTP ${r.status}`);
   return r;
+}
+
+/** Địa chỉ tệp PDF mà khung trình soạn báo khi bấm In: chỉ nhận tệp kết quả của lõi trên máy này (gl/dl/...). */
+function printUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw, OO_ABS);
+    return u.origin === OO_ORIGIN && u.pathname.startsWith(new URL(OO_ABS).pathname + 'gl/dl/') ? u.href : null;
+  } catch { return null; }
 }
 
 let seq = 0;
@@ -124,13 +174,18 @@ export interface OnlyofficeProps {
   onDirty?: () => void;
   /** Người dùng bấm nút Lưu của ONLYOFFICE */
   onSave?: () => void;
+  /**
+   * Người dùng bấm nút In của ONLYOFFICE (thanh công cụ) hoặc "In vùng chọn": app mở trang In của mình.
+   * pdf: tệp trình soạn vừa dựng để in (cả tài liệu, hoặc chỉ vùng chọn); không có thì app tự xuất PDF.
+   */
+  onPrint?: (pdf?: Promise<ArrayBuffer>) => void;
   flash?: (m: string) => void;
   /** Trợ lý AI (khung bên phải trình soạn) */
   aiOpen?: boolean; onAiClose?: () => void; onAiSettings?: () => void;
 }
 
 /** Khung ONLYOFFICE cho một tài liệu Văn bản. ref: lưu (.docx...), xuất PDF, hoàn tác / làm lại. */
-export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function OnlyofficeDoc({ name, data, mode, onDirty, onSave, flash, aiOpen, onAiClose, onAiSettings }, ref) {
+export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function OnlyofficeDoc({ name, data, mode, onDirty, onSave, onPrint, flash, aiOpen, onAiClose, onAiSettings }, ref) {
   const host = useRef<HTMLDivElement>(null);
   // loading: đang nạp khung trình soạn; app: khung đã hiện (ONLYOFFICE tự báo tiến trình mở tài liệu); error: không mở được
   const [phase, setPhase] = useState<'loading' | 'app' | 'error'>('loading');
@@ -140,12 +195,19 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
   // Lõi đang lập danh sách phông chữ của máy (lần đầu chạy, hoặc vừa cài thêm phông): báo để người dùng biết vì sao lâu
   const [fontsBusy, setFontsBusy] = useState(false);
   const [err, setErr] = useState('');
-  const cb = useRef({ onDirty, onSave, flash });
-  cb.current = { onDirty, onSave, flash };
+  // Tệp có ảnh liên kết tới trang web: đang chờ người dùng chọn tải hay không
+  const [askImages, setAskImages] = useState<((load: boolean) => void) | null>(null);
+  const cb = useRef({ onDirty, onSave, onPrint, flash });
+  cb.current = { onDirty, onSave, onPrint, flash };
   type Pending = { resolve: (b: ArrayBuffer) => void; reject: (e: Error) => void; timer: number };
   // Lệnh của Trợ lý AI gửi vào khung trình soạn (gl/shim.js) đang chờ trả lời
   const aiCalls = useRef(new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: number }>());
-  const st = useRef<{ editor?: DocEditor; id?: string; ready: boolean; pending?: Pending }>({ ready: false });
+  // changes: số tin "tài liệu vừa thay đổi" đã nhận từ trình soạn; noFlush: khung trình soạn không trả lời lệnh flush (xem useImperativeHandle)
+  const st = useRef<{ frame?: OoFrame; id?: string; ready: boolean; pending?: Pending; changes: number; noFlush?: boolean }>({ ready: false, changes: 0 });
+  // Lệnh flush đang chờ khung trình soạn trả lời
+  const flushes = useRef(new Map<string, () => void>());
+  // Tệp vừa xuất -> số tin thay đổi đã nhận lúc bắt đầu xuất (để biết sau đó tài liệu có đổi nữa không)
+  const marks = useRef(new WeakMap<ArrayBuffer, number>());
   // Chỉ mở một lần: sau khi Lưu, app cập nhật doc.data nhưng trình soạn đang giữ bản mới nhất
   const first = useRef({ name, data, mode });
 
@@ -153,10 +215,7 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
     const s = st.current;
     const box = host.current!;
     let dead = false;
-    const ph = document.createElement('div');
-    ph.id = `gl-oo-${Date.now().toString(36)}-${++seq}`;
-    box.appendChild(ph);
-    const frameWin = () => box.querySelector('iframe')?.contentWindow ?? null;
+    const frameWin = () => s.frame?.win ?? null;
 
     const settle = (fn: (p: Pending) => void) => {
       const p = s.pending;
@@ -166,60 +225,105 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
       fn(p);
     };
     const fail = (msg: string) => { if (!dead) { setErr(msg); setPhase('error'); } };
+    let received = false, watch = 0;
 
     void (async () => {
       const { name: n0, data: d0, mode: m0 } = first.current;
       const bytes = d0 ?? await (await import('./textfile')).textToDocx('');
       const fileName = sniffName(n0, bytes);
-      const [api, opened] = await Promise.all([loadApi(), post('gl/open?name=' + encodeURIComponent(fileName), bytes).then((r) => r.json() as Promise<{ id: string }>)]);
-      if (dead) { void post('gl/close/' + opened.id).catch(() => {}); return; }
-      setStage('editor');
-      s.id = opened.id;
-      const edit = m0 === 'edit';
-      s.editor = new api.DocEditor(ph.id, {
-        type: 'desktop', width: '100%', height: '100%', documentType: 'word',
-        document: {
-          fileType: fileName.split('.').pop()!.toLowerCase(), key: opened.id, title: n0,
-          url: `${OO_ABS}gl/doc/${opened.id}/Editor.bin`,
-          permissions: { edit, download: true, print: true, review: edit, comment: edit, fillForms: edit, modifyContentControl: edit, modifyFilter: edit, chat: false },
-        },
-        editorConfig: {
-          mode: m0, lang: lang === 'vi' ? 'vi' : 'en', region: lang === 'vi' ? 'vi-VN' : 'en-US',
-          user: { id: 'gl-user', name: getUserName() },
-          coEditing: { mode: 'fast', change: false },
-          customization: {
-            autosave: true, forcesave: true, compactHeader: true, unit: 'cm', help: false, feedback: false, plugins: false, macros: false, macrosMode: 'disable',
-            // Giao diện "Modern" của ONLYOFFICE (có từ bản 9.0): bo góc, phẳng, hợp với khung GreenLight
-            uiTheme: resolveTheme() === 'dark' ? 'theme-night' : 'theme-white',
-            features: { spellcheck: { mode: false } },
+      // Đổi định dạng (x2t) và dựng khung trình soạn chạy song song; khung dựng sẵn từ trước thì chỉ còn chờ đổi định dạng
+      const opening = post('gl/open?name=' + encodeURIComponent(fileName), bytes).then((r) => r.json() as Promise<{ id: string }>);
+      const linked = hasWebImages(bytes);
+      const wire = (f: OoFrame) => {
+        s.frame = f;
+        f.on = {
+          onAppReady: () => { if (!dead && s.id) setPhase('app'); },
+          onDocumentReady: () => {
+            s.ready = true;
+            if (dead) return;
+            setPhase('app'); setDocReady(true); clearOpenStart(n0);
+            prepareWhenAway();
           },
-        },
-        events: {
-          onAppReady: () => { if (!dead) setPhase('app'); },
-          onDocumentReady: () => { s.ready = true; if (!dead) { setPhase('app'); setDocReady(true); clearOpenStart(n0); } },
-          onDocumentStateChange: (e: OoEvent<boolean>) => { if (e.data && s.ready) cb.current.onDirty?.(); },
-          onDownloadAs: (e: OoEvent<{ url: string; fileType: string }>) => settle((p) => {
+          onDocumentStateChange: (e) => { if (e.data && s.ready) { s.changes++; cb.current.onDirty?.(); } },
+          onDownloadAs: (e) => settle((p) => {
             fetch(e.data.url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then(p.resolve, p.reject);
           }),
-          onError: (e: OoEvent<{ errorCode: number; errorDescription: string }>) => {
+          onError: (e) => {
             const msg = e.data?.errorDescription || t('The document engine reported an error.');
             if (s.pending) settle((p) => p.reject(new Error(msg)));
             else if (!s.ready) { setDocReady(true); fail(msg); }
             else cb.current.flash?.(msg);
           },
-          onWarning: (e: OoEvent<{ warningCode: number; warningDescription: string }>) => {
+          onWarning: (e) => {
             settle((p) => p.reject(new Error(e.data?.warningDescription || t('The document engine reported an error.'))));
           },
-        },
-      });
+        };
+        return f;
+      };
+      const getFrame = async () => {
+        const f = await takeFrame(loadApi, box, m0, () => !dead);
+        if (!f) return null;
+        if (dead) { f.destroy(); return null; }
+        return wire(f);
+      };
+      const framing = getFrame();
+      framing.catch(() => {}); // lỗi được báo khi chờ (await) bên dưới
+      let opened = await opening;
+      if (dead) { void post('gl/close/' + opened.id).catch(() => {}); return; }
+      // Ảnh trong tệp chỉ là liên kết tới trang web: lõi không tự tải (người gửi tệp sẽ biết máy nào mở, lúc nào). Không tải mà lưu
+      // thì ảnh đó mất, nên hỏi người dùng rồi mới mở.
+      if (await linked && !dead) {
+        const load = await new Promise<boolean>((answer) => setAskImages(() => answer));
+        setAskImages(null);
+        if (load && !dead) {
+          const again = await post('gl/open?net=1&name=' + encodeURIComponent(fileName), bytes).then((r) => r.json() as Promise<{ id: string }>);
+          void post('gl/close/' + opened.id).catch(() => {});
+          opened = again;
+        }
+        if (dead) { void post('gl/close/' + opened.id).catch(() => {}); return; }
+      }
+      setStage('editor');
+      s.id = opened.id;
+      const frame = await framing;
+      if (dead || !frame) return;
+      const edit = m0 === 'edit';
+      const doc = {
+        fileType: fileName.split('.').pop()!.toLowerCase(), key: opened.id, title: n0,
+        url: `${OO_ABS}gl/doc/${opened.id}/Editor.bin`,
+        permissions: { edit, download: true, print: true, review: edit, comment: edit, fillForms: edit, modifyContentControl: edit, modifyFilter: edit, chat: false } as Record<string, boolean>,
+      };
+      frame.open(doc);
+      if (frame.started) setPhase('app');
+      // Khung dựng sẵn đã chạy mà 8 giây không nhận tài liệu (shim báo 'opening'): bỏ nó, dựng khung mới như trước đây
+      if (frame.reused) {
+        let ticks = 0;
+        watch = window.setInterval(() => {
+          if (dead || received || s.ready) { clearInterval(watch); return; }
+          // Chưa khởi động xong thì chờ lâu hơn (tính từ lúc dựng khung): máy chậm, hoặc lần đầu phải lập danh sách phông
+          if (frame.started ? ++ticks < 8 : !frame.stalled) return;
+          clearInterval(watch);
+          console.warn('onlyoffice: spare frame did not open the document, using a new one');
+          stopSpareFrames();
+          frame.destroy(); box.replaceChildren(); setPhase('loading');
+          void getFrame().then((f) => f?.open(doc)).catch((e: unknown) => fail(String((e as Error)?.message || e)));
+        }, 1000);
+      }
     })().catch((e: unknown) => fail(String((e as Error)?.message || e)));
 
     // Tin từ khung trình soạn (onlyoffice/gl/shim.js): đã có thay đổi, bấm nút Lưu, phím tắt của app
     const onMsg = (e: MessageEvent) => {
-      const d = e.data as { glOnlyoffice?: string; key?: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; id?: string; result?: unknown; error?: string } | null;
+      const d = e.data as { glOnlyoffice?: string; key?: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; id?: string; result?: unknown; error?: string; url?: unknown } | null;
       if (!d || typeof d !== 'object' || !d.glOnlyoffice || e.source !== frameWin()) return;
-      if (d.glOnlyoffice === 'changes') { if (s.ready) cb.current.onDirty?.(); }
+      if (d.glOnlyoffice === 'opening') received = true;
+      else if (d.glOnlyoffice === 'changes') { if (s.ready) { s.changes++; cb.current.onDirty?.(); } }
+      else if (d.glOnlyoffice === 'flushed' && typeof d.id === 'string') flushes.current.get(d.id)?.();
       else if (d.glOnlyoffice === 'save') cb.current.onSave?.();
+      else if (d.glOnlyoffice === 'print') {
+        // Nút In của trình soạn: không còn hộp thoại in của trình duyệt (shim.js chặn), app mở trang In với tệp PDF vừa dựng.
+        // Chỉ nhận địa chỉ tệp do chính lõi trên máy này phục vụ.
+        const url = typeof d.url === 'string' ? printUrl(d.url) : null;
+        cb.current.onPrint?.(url ? fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }) : undefined);
+      }
       else if (d.glOnlyoffice === 'ai' && typeof d.id === 'string') {
         const c = aiCalls.current.get(d.id);
         if (c) { aiCalls.current.delete(d.id); clearTimeout(c.timer); if (d.error) c.reject(new Error(d.error)); else c.resolve(d.result); }
@@ -234,12 +338,14 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
     window.addEventListener('message', onMsg);
     return () => {
       dead = true;
+      clearInterval(watch);
       window.removeEventListener('message', onMsg);
       settle((p) => p.reject(new Error('closed')));
       for (const c of aiCalls.current.values()) { clearTimeout(c.timer); c.reject(new Error('closed')); }
       aiCalls.current.clear();
-      try { s.editor?.destroyEditor(); } catch { /* khung đã bị gỡ */ }
-      s.editor = undefined; s.ready = false;
+      for (const done of [...flushes.current.values()]) done();
+      s.frame?.destroy();
+      s.frame = undefined; s.ready = false;
       if (s.id) void post('gl/close/' + s.id).catch(() => {});
       box.replaceChildren();
     };
@@ -256,13 +362,26 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
   }, [stage, phase]);
 
   useImperativeHandle(ref, () => {
-    const once = (fmt: string) => new Promise<ArrayBuffer>((resolve, reject) => {
-      const s = st.current;
-      if (!s.editor || !s.ready) { reject(new Error(t('The document is still loading.'))); return; }
-      const timer = window.setTimeout(() => { s.pending = undefined; reject(new Error(t('The document engine did not respond.'))); }, 120_000);
-      s.pending = { resolve, reject, timer };
-      try { s.editor.downloadAs(fmt); } catch (e) { s.pending = undefined; clearTimeout(timer); reject(e as Error); }
+    // Trước khi xuất tệp: bảo trình soạn ghi hết thay đổi đang chờ (onlyoffice/gl/shim.js, lệnh flush). Nhờ vậy mọi tin báo thay đổi
+    // tới sau lúc xuất đều là thay đổi thật sau bản xuất, không phải thay đổi cũ ghi muộn (làm thẻ hiện lại dấu chưa lưu ngay sau khi
+    // Lưu). Luôn xong, không báo lỗi: khung không trả lời trong 2 giây thì xuất như cũ và từ đó thôi hỏi khung này.
+    const flush = () => new Promise<void>((resolve) => {
+      const s = st.current, win = s.frame?.win;
+      if (!win || !s.ready || s.noFlush) { resolve(); return; }
+      const id = `f${Date.now().toString(36)}${++seq}`;
+      const done = () => { if (flushes.current.delete(id)) { clearTimeout(timer); resolve(); } };
+      const timer = window.setTimeout(() => { s.noFlush = true; done(); }, 2000);
+      flushes.current.set(id, done);
+      win.postMessage({ glHost: 'flush', id }, OO_ORIGIN);
     });
+    const once = (fmt: string) => flush().then(() => new Promise<ArrayBuffer>((resolve, reject) => {
+      const s = st.current;
+      if (!s.frame || !s.ready) { reject(new Error(t('The document is still loading.'))); return; }
+      const timer = window.setTimeout(() => { s.pending = undefined; reject(new Error(t('The document engine did not respond.'))); }, 120_000);
+      const mark = s.changes;
+      s.pending = { resolve: (b) => { marks.current.set(b, mark); resolve(b); }, reject, timer };
+      try { s.frame.editor.downloadAs(fmt); } catch (e) { s.pending = undefined; clearTimeout(timer); reject(e as Error); }
+    }));
     // Trình soạn chỉ xuất được một tệp mỗi lúc: các yêu cầu (Lưu, PDF để in, Chia sẻ...) xếp hàng lần lượt
     let queue: Promise<unknown> = Promise.resolve();
     const download = (fmt: string) => {
@@ -270,36 +389,46 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
       queue = run.catch(() => {});
       return run;
     };
-    const cmd = (c: string) => host.current?.querySelector('iframe')?.contentWindow?.postMessage({ glHost: c }, '*');
+    const cmd = (c: string) => st.current.frame?.win?.postMessage({ glHost: c }, OO_ORIGIN);
     return {
       save: (n?: string) => {
         const ext = (n ?? first.current.name).split('.').pop()!.toLowerCase();
         return download(SAVE_FORMATS.has(ext) ? ext : 'docx');
       },
       pdf: () => download('pdf'),
+      changedAfter: (data: ArrayBuffer) => { const m = marks.current.get(data); return m !== undefined && st.current.changes !== m; },
       undo: () => cmd('undo'),
       redo: () => cmd('redo'),
     };
   }, []);
 
   const ooAi = useCallback<OoAiApi>((op, args) => new Promise((resolve, reject) => {
-    const win = host.current?.querySelector('iframe')?.contentWindow;
+    const win = st.current.frame?.win;
     if (!win || !st.current.ready) { reject(new Error(t('The document is still loading.'))); return; }
     const id = `ai${Date.now().toString(36)}${++seq}`;
     const timer = window.setTimeout(() => { aiCalls.current.delete(id); reject(new Error(t('The document engine did not respond.'))); }, 60_000);
     aiCalls.current.set(id, { resolve, reject, timer });
-    win.postMessage({ glHost: 'ai', id, op, args }, '*');
+    win.postMessage({ glHost: 'ai', id, op, args }, OO_ORIGIN);
   }), []);
 
   return (
-    <div className={`oo-wrap${aiOpen && mode === 'edit' ? ' with-ai' : ''}`}>
+    <div className={`oo-wrap${aiOpen && mode === 'edit' ? ' with-ai' : ''}`} data-ready={docReady ? '1' : undefined}>
       <div className="oo-host" ref={host} style={{ visibility: phase === 'error' ? 'hidden' : undefined }} />
       {aiOpen && mode === 'edit' && phase !== 'error' && (
         <Suspense fallback={<aside className="ai-panel"><div className="loading">{t('Loading…')}</div></aside>}>
           <AiPanel oo={ooAi} onClose={() => onAiClose?.()} onOpenSettings={() => onAiSettings?.()} />
         </Suspense>
       )}
-      {phase === 'loading' && (
+      {askImages && (
+        <div className="oo-cover">
+          <div className="status">{t('This document has pictures that are only links to a website. Load them now? If you do not, they stay blank and are lost when you save the file.')}</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn primary" onClick={() => askImages(true)}>{t('Load pictures')}</button>
+            <button className="btn" onClick={() => askImages(false)}>{t('Open without them')}</button>
+          </div>
+        </div>
+      )}
+      {phase === 'loading' && !askImages && (
         <div className="oo-cover">
           <OpenProgress name={name} stage={stage} hint={fontsBusy ? t('Building the font list of this computer (only after new fonts are installed or the app is updated)…') : undefined} />
         </div>

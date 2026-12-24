@@ -64,3 +64,30 @@ body.gl-no-fbar .univer-host [data-u-comp="workbench-layout"] section > header {
 .tbl-styles button:hover, .tbl-styles button.on { outline: 2px solid #f2b52c; }
 .chart-preview { border: 1px solid #d5dde8; background: #fff; display: grid; place-items: center; padding: 4px; }
 .chart-preview svg { max-width: 100%; height: auto; }
+
+/* Dán đặc biệt: hàng nút trong menu chuột phải, bảng nút, hộp thoại */
+:root .mh.pa-head { display: flex; align-items: center; gap: 8px; background: none; border: 0; margin: 0; padding: 4px 10px 3px 2px; }
+.pa-opts { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 2px; }
+.pa-row { padding-left: 36px; }
+.pa-opt { width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.pa-opt:hover, .pa-opt:focus-visible { background: var(--m-sel, #e8f1fb); border-color: var(--m-sel-line, #9dbfe0); outline: 0; }
+.pa-opt svg { display: block; }
+.pa-grid { width: 238px; }
+.pa-name { min-height: 30px; padding: 5px 10px 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.pa-name.on { color: var(--text); font-weight: 600; }
+.pa-two { display: grid; grid-template-columns: 4fr 5fr; gap: 6px 12px; }
+.pa-ops { grid-template-columns: repeat(3, 1fr); }
+.pa-dialog .pa-two label { flex-wrap: nowrap; min-width: 0; }
+.pa-dialog .pa-two input { flex: none; }
+.pa-dialog { width: 480px; }
+.pa-dialog .st-body { min-height: 0; }
+.pa-dialog fieldset:disabled { opacity: .5; }
+.gcm .cm-subm .mi { white-space: nowrap; }
+.mi:disabled { opacity: .45; cursor: default; }
+.mi:disabled:hover { background: none; border-color: transparent; }
+[data-theme="dark"] .gcm .mi-ico svg { filter: brightness(2.2); }
+/* Nút Dán trên Ribbon: phần trên dán ngay, mũi tên mở bảng kiểu dán */
+.pa-split { display: flex; align-items: stretch; }
+.pa-split .pa-arrow { min-width: 14px; height: 100%; padding: 0 2px; }
+.pa-split .pa-arrow .rb-ico { display: none; }
+.pa-split .dd { display: flex; }

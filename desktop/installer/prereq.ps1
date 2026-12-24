@@ -270,7 +270,7 @@ $btnAuto.Add_Click({
   $bar.Visible = $true
   $bar.Value = 0
 
-  $tmp = Join-Path $env:TEMP 'GreenLightPrereq'
+  $tmp = Join-Path $env:TEMP ('GreenLightPrereq-' + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory $tmp -Force | Out-Null
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
 
@@ -311,6 +311,14 @@ $btnAuto.Add_Click({
     if ($dlErr -ne $null -or -not (Test-Path $dest)) {
       $msg = if ($dlErr) { $dlErr.Message } else { 'Download failed' }
       $failed = "Không tải được $($m.NameEn): $msg`r`nHãy kiểm tra mạng hoặc tải thủ công theo link trong hướng dẫn."
+      break
+    }
+
+    # Chỉ chạy bộ cài có chữ ký số hợp lệ của Microsoft
+    $sig = Get-AuthenticodeSignature -FilePath $dest
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+      Remove-Item $dest -Force -ErrorAction SilentlyContinue
+      $failed = "Tệp $($m.Installer) tải về không có chữ ký hợp lệ của Microsoft nên không được chạy. Hãy tải thủ công theo link trong hướng dẫn."
       break
     }
 

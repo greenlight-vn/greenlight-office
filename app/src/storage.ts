@@ -32,7 +32,8 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
-export const recentId = (name: string, size: number) => `${name}:${size}`;
+/** Mã của tệp: tên và cỡ, thêm đường dẫn nếu có (hai tệp trùng tên, trùng cỡ ở hai thư mục là hai tệp khác nhau) */
+export const recentId = (name: string, size: number, path?: string) => `${name}:${size}${path ? `:${path.toLowerCase()}` : ''}`;
 
 export function listRecent(): RecentItem[] {
   try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
@@ -47,12 +48,22 @@ export function touchRecent(id: string): RecentItem[] {
   return list;
 }
 
-export async function addRecent(name: string, data: ArrayBuffer, path?: string): Promise<RecentItem> {
-  const id = recentId(name, data.byteLength);
+/** later: vừa mở tệp, để trình soạn hiện xong đã rồi mới chép nội dung vào bộ nhớ đệm */
+export async function addRecent(name: string, data: ArrayBuffer, path?: string, later = false): Promise<RecentItem> {
+  const id = recentId(name, data.byteLength, path);
   const item: RecentItem = { id, name, size: data.byteLength, openedAt: Date.now(), ...(path ? { path } : {}) };
-  const list = [item, ...listRecent().filter((r) => r.id !== id)];
-  for (const old of list.splice(MAX_RECENT)) await tx('readwrite', (s) => s.delete(old.id)).catch(() => {});
+  // Cùng một tệp trên máy (vừa sửa nên cỡ đã khác, hoặc mục do bản cũ ghi) thì thay mục cũ, không thêm dòng trùng
+  const same = (r: RecentItem) => r.id === id || (!!path && r.path?.toLowerCase() === path.toLowerCase());
+  const cur = listRecent();
+  const list = [item, ...cur.filter((r) => !same(r))];
+  const gone = [...cur.filter((r) => same(r) && r.id !== id), ...list.splice(MAX_RECENT)];
   localStorage.setItem(KEY, JSON.stringify(list));
+  // Tệp có đường dẫn thì mở lại từ đĩa nên ghi bộ nhớ đệm sau cũng được; không có đường dẫn (trình duyệt, di động) phải ghi ngay
+  if (later && path) {
+    await new Promise((r) => setTimeout(r, 2500));
+    if (!listRecent().some((r) => r.id === id)) return item; // đã bị xoá khỏi danh sách trong lúc chờ
+  }
+  for (const old of gone) await tx('readwrite', (s) => s.delete(old.id)).catch(() => {});
   await tx('readwrite', (s) => s.put(data, id)).catch(() => {});
   return item;
 }

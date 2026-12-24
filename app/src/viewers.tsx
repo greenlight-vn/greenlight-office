@@ -1,13 +1,15 @@
 import { trackPages, type PageState } from './pageIndicator';
-import { t } from './i18n';
+import { lang, t } from './i18n';
 import { decodeText } from './textfile';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { renderAsync } from 'docx-preview';
 import type { Highlight, Rect } from './pdfsign';
 import { BASELINE, CSS_FAMILY, LINE, loadEditFonts, setFontBase, type Box, type EditObj, type FontFamily, type TextEdit, type TextStyle } from './pdfEdit';
-import * as XLSX from 'xlsx';
+import type { CellObject, WorkBook } from 'xlsx';
+import { readBook } from './sheetParse';
+import { safeHref } from './safeHtml';
+import { forwardKeys } from './shortcuts';
 
 // ?v=2: bỏ qua bản worker lỗi MIME đã bị trình duyệt lưu đệm trước đây
 pdfjs.GlobalWorkerOptions.workerSrc = `${workerUrl}?v=2`;
@@ -16,8 +18,15 @@ pdfjs.GlobalWorkerOptions.workerSrc = `${workerUrl}?v=2`;
 // PDF.js giải mã ảnh CCITT/JBIG2 (trang quét đen trắng) và JPEG 2000 bằng wasm, thiếu wasmUrl thì trang hiện trắng.
 const PDFJS_ASSETS = new URL(`${import.meta.env.BASE_URL}pdfjs/`, location.href).href;
 setFontBase(`${PDFJS_ASSETS}fonts/`);
+let spareWorker: pdfjs.PDFWorker | null = null;
+/** Khởi động sẵn luồng đọc PDF (nạp hơn 1 MB mã) để tệp PDF mở sau đó không phải chờ */
+export function prewarmPdf() { try { spareWorker ??= new pdfjs.PDFWorker(); } catch { /* mở tệp sẽ tự tạo luồng */ } }
+
 function openPdf(data: ArrayBuffer) {
-  return pdfjs.getDocument({
+  const worker = spareWorker && !spareWorker.destroyed ? spareWorker : null;
+  spareWorker = null;
+  const task = pdfjs.getDocument({
+    ...(worker ? { worker } : {}),
     data: data.slice(0),
     wasmUrl: `${PDFJS_ASSETS}wasm/`,
     cMapUrl: `${PDFJS_ASSETS}cmaps/`,
@@ -25,6 +34,9 @@ function openPdf(data: ArrayBuffer) {
     standardFontDataUrl: `${PDFJS_ASSETS}standard_fonts/`,
     iccUrl: `${PDFJS_ASSETS}iccs/`,
   });
+  // PDF.js chỉ tự đóng luồng do chính nó tạo: luồng dựng sẵn phải đóng cùng tài liệu để trả bộ nhớ
+  if (worker) { const destroy = task.destroy.bind(task); task.destroy = async () => { try { await destroy(); } finally { worker.destroy(); } }; }
+  return task;
 }
 
 interface ViewProps { onMobileWidth?: (width: number) => void; data: ArrayBuffer; zoom: number; onInfo?: (info: string) => void }
@@ -140,7 +152,22 @@ export function PdfView({ data, onMobileWidth, zoom, rotation = 0, targetPage = 
     let wake: (() => void) | null = null;
     let anyOk = false;
     const poke = () => { const w = wake; wake = null; w?.(); };
-    const specs: { page: pdfjs.PDFPageProxy; vp: pdfjs.PageViewport; ratio: number }[] = [];
+    const specs: ({ page: pdfjs.PDFPageProxy; vp: pdfjs.PageViewport; ratio: number } | undefined)[] = [];
+    const baseRatio = Math.min(window.devicePixelRatio || 1, 2);
+    /** Lấy thông tin trang i (khổ giấy, chiều xoay) */
+    const load = async (i: number) => {
+      const page = await doc.getPage(i + 1);
+      const vp = page.getViewport({ scale: zoom * 1.33, rotation: (page.rotate + rotation) % 360 });
+      return (specs[i] ??= { page, vp, ratio: Math.min(baseRatio, 4096 / Math.max(vp.width, vp.height, 1)) });
+    };
+    /** Đặt khung trang i theo khổ vp; ảnh cũ (nếu có) kéo giãn tạm theo khung mới -> không bị nháy xám/trắng khi zoom */
+    const fit = (i: number, vp: pdfjs.PageViewport) => {
+      const rec = pages.current[i], w = `${Math.floor(vp.width)}px`, h = `${Math.floor(vp.height)}px`;
+      if (rec.wrap.style.width !== w) { rec.wrap.style.width = w; rec.canvas.style.width = w; }
+      if (rec.wrap.style.height !== h) { rec.wrap.style.height = h; rec.canvas.style.height = h; }
+      rec.wrap.style.setProperty('--total-scale-factor', String(vp.scale));
+      rec.vp = vp;
+    };
     const blank = (w: string, h: string) => {
       const c = document.createElement('canvas');
       c.width = 0; c.height = 0; c.style.width = w; c.style.height = h;
@@ -179,7 +206,9 @@ export function PdfView({ data, onMobileWidth, zoom, rotation = 0, targetPage = 
       }
     };
     const renderPage = async (i: number) => {
-      const { page, vp, ratio } = specs[i];
+      const { page, vp, ratio } = specs[i] ?? await load(i);
+      if (cancelled) return;
+      fit(i, vp);
       const w = `${Math.floor(vp.width)}px`, h = `${Math.floor(vp.height)}px`;
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(vp.width * ratio);
@@ -205,48 +234,46 @@ export function PdfView({ data, onMobileWidth, zoom, rotation = 0, targetPage = 
       setRendered((n) => n + 1);
     };
     (async () => {
-      const baseRatio = Math.min(window.devicePixelRatio || 1, 2);
-      for (let i = 1; i <= doc.numPages && !cancelled; i++) {
-        const page = await doc.getPage(i);
-        if (cancelled) return;
-        const vp = page.getViewport({ scale: zoom * 1.33, rotation: (page.rotate + rotation) % 360 });
-        const ratio = Math.min(baseRatio, 4096 / Math.max(vp.width, vp.height, 1));
-        specs.push({ page, vp, ratio });
-        const w = `${Math.floor(vp.width)}px`, h = `${Math.floor(vp.height)}px`;
-        if (reuse) {
-          // Giữ nguyên canvas cũ kéo giãn tạm theo khung mới -> không bao giờ bị nháy xám/trắng khi zoom
-          const rec = pages.current[i - 1];
-          rec.wrap.style.width = w;
-          rec.wrap.style.height = h;
-          rec.wrap.style.setProperty('--total-scale-factor', String(vp.scale));
-          rec.canvas.style.width = w;
-          rec.canvas.style.height = h;
-          rec.vp = vp;
-        } else {
-          // Dựng sẵn khung đúng kích thước cho mọi trang (thanh cuộn, số trang, nhảy trang đúng ngay), ảnh trang vẽ sau
-          const canvas = blank(w, h);
+      const total = doc.numPages;
+      // Tệp nhiều trang: chỉ đọc khổ của vài trang đầu rồi vẽ ngay, các trang sau tạm lấy khổ trang 1 và đọc dần ở dưới.
+      // Trước đây phải đọc hết mọi trang mới hiện trang đầu (tệp trên 1000 trang chờ hơn một giây).
+      const head = reuse || onMobileWidth ? total : Math.min(total, 6);
+      for (let i = 0; i < head && !cancelled; i++) await load(i);
+      if (cancelled) return;
+      if (!total) { el.style.minHeight = ''; setLoading(false); return; }
+      if (reuse) for (let i = 0; i < total; i++) fit(i, specs[i]!.vp);
+      else {
+        // Dựng sẵn khung cho mọi trang (thanh cuộn, số trang, nhảy trang đúng ngay), ảnh trang vẽ sau
+        const all = document.createDocumentFragment();
+        for (let i = 0; i < total; i++) {
+          const canvas = blank('', '');
           const tl = document.createElement('div');
           tl.className = 'textLayer';
           const wrap = document.createElement('div');
           wrap.className = 'page pdf-page';
-          wrap.dataset.page = String(i - 1);
-          wrap.style.width = w;
-          wrap.style.height = h;
-          wrap.style.setProperty('--total-scale-factor', String(vp.scale));
+          wrap.dataset.page = String(i);
           const mk = document.createElement('div'); mk.className = 'pdf-marks';
           const ed = document.createElement('div'); ed.className = 'pdf-edits';
           wrap.append(canvas, mk, tl, ed);
-          el.appendChild(wrap);
+          all.appendChild(wrap);
+          const vp = (specs[i] ?? specs[0]!).vp;
           pages.current.push({ wrap, marks: mk, edits: ed, textLayer: tl, canvas, vp });
+          fit(i, vp);
         }
+        el.appendChild(all);
       }
-      if (cancelled) return;
-      if (onMobileWidth && specs.length) {
-        onMobileWidth(Math.ceil(specs.reduce((w, s) => Math.max(w, s.vp.width / zoom), 0) - 1e-6));
-      }
+      if (onMobileWidth) onMobileWidth(Math.ceil(specs.reduce((w, s) => Math.max(w, s!.vp.width / zoom), 0) - 1e-6));
       el.style.minHeight = '';
-      if (!specs.length) { setLoading(false); return; }
       setRendered((n) => n + 1);
+      if (head < total) void (async () => {
+        for (let i = head; i < total; i += 50) {
+          const some = Array.from({ length: Math.min(50, total - i) }, (_, k) => i + k);
+          await Promise.all(some.map(load));
+          if (cancelled) return;
+          for (const k of some) fit(k, specs[k]!.vp);
+        }
+        setRendered((n) => n + 1); // đặt lại vùng đánh dấu, chữ sửa theo khổ trang thật
+      })().catch(() => { /* trang hỏng: báo khi vẽ tới trang đó */ });
       // Khung cuộn chứa trang (vùng soạn, khung xem trước khi in)
       let root: HTMLElement | null = el.parentElement;
       while (root && !(/(auto|scroll)/.test(getComputedStyle(root).overflowY) || /(auto|scroll)/.test(getComputedStyle(root).overflowX))) root = root.parentElement;
@@ -669,9 +696,17 @@ export function DocxView({ data, onMobileWidth, zoom, onInfo }: ViewProps) {
     let alive = true;
     setErr('');
     setLoading(true);
-    renderAsync(data, el, undefined, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false, experimental: true })
+    // Dựng ngoài trang, lọc xong mới gắn vào: tệp lạ có thể nhúng HTML (altChunk) hoặc liên kết chạy mã
+    const box = document.createElement('div');
+    import('docx-preview').then(({ renderAsync }) => renderAsync(data, box, undefined, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false, experimental: true, renderAltChunks: false }))
       .then(() => {
         if (!alive) return;
+        for (const x of box.querySelectorAll('script, iframe, object, embed')) x.remove();
+        for (const a of box.querySelectorAll('a')) {
+          const href = safeHref(a.getAttribute('href') ?? '');
+          if (href) { a.setAttribute('href', href); if (!href.startsWith('#')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } } else a.removeAttribute('href');
+        }
+        el.append(...box.childNodes);
         setLoading(false);
         const pages = el.querySelectorAll<HTMLElement>('section.docx');
         if (onMobileWidth && pages.length) onMobileWidth(Array.from(pages).reduce((w, page) => Math.max(w, page.offsetWidth), 0));
@@ -694,7 +729,8 @@ type SlideViewFrame = Window & { viewSlides?: (data: ArrayBuffer, zoom: number) 
 export function PptxView({ data, zoom, onInfo, onFail, onPage }: ViewProps & { onFail?: () => void; onPage?: (s: PageState) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const untrack = useRef<() => void>(undefined);
-  useEffect(() => () => untrack.current?.(), []);
+  const unforward = useRef<() => void>(undefined);
+  useEffect(() => () => { untrack.current?.(); unforward.current?.(); }, []);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
   const zoomRef = useRef(zoom);
@@ -727,26 +763,51 @@ export function PptxView({ data, zoom, onInfo, onFail, onPage }: ViewProps & { o
   if (err) return <ErrorBox msg={t('Cannot read presentation: {e}', { e: err })} />;
   return <>
     {loading && <div className="loading">{t('Opening presentation…')}</div>}
-    <iframe ref={frame} className="pptx-host" title={t('GreenLight Presentation')} src="/slides/index.html?view=1"
-      onLoad={() => { ready.current = true; void load(); }} />
+    <iframe ref={frame} className="pptx-host" title={t('GreenLight Presentation')} src={'/slides/index.html?view=1&lang=' + lang}
+      onLoad={() => {
+        ready.current = true;
+        // Phím tắt của app bấm trong khung xem (Ctrl+P, Ctrl+O, Ctrl+W...) được chuyển ra app. Không chuyển thì chúng rơi vào
+        // trình soạn nằm ẩn trong khung này: Ctrl+P mở khung xem trước của nó rồi gọi hộp thoại in của trình duyệt.
+        const win = frame.current?.contentWindow;
+        unforward.current?.();
+        if (win) unforward.current = forwardKeys(win.document);
+        void load();
+      }} />
   </>;
 }
 
 /* ---------------- Excel (.xlsx, .xls, .ods, .csv...) ---------------- */
+/** Số cột -> tên cột của Excel (0 -> A, 27 -> AB) */
+const colName = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+function usedRange(ws: Record<string, unknown>) {
+  let r = 0, c = 0;
+  for (const k of Object.keys(ws)) {
+    const m = /^([A-Z]+)(\d+)$/.exec(k);
+    if (!m) continue;
+    r = Math.max(r, +m[2] - 1);
+    let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64;
+    c = Math.max(c, n - 1);
+  }
+  return { e: { r, c } };
+}
 const MAX_ROWS = 5000;
 const MAX_COLS = 200;
 
 export function SheetView({ data, zoom, onInfo, onMobileWidth }: ViewProps) {
   const tableRef = useRef<HTMLTableElement>(null);
-  const wb = useMemo(() => {
-    try { return XLSX.read(data, { type: 'array', cellFormula: true, cellStyles: true, cellDates: true }); }
-    catch (e) { return e as Error; }
+  // Đọc ở luồng phụ (sheetParse.ts): tệp lớn hoặc hỏng không làm đứng app
+  const [wb, setWb] = useState<WorkBook | Error | null>(null);
+  useEffect(() => {
+    let live = true;
+    setWb(null);
+    readBook(data).then((x) => { if (live) setWb(x); }, (e: unknown) => { if (live) setWb(e instanceof Error ? e : new Error(String(e))); });
+    return () => { live = false; };
   }, [data]);
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
 
   useEffect(() => {
-    if (wb instanceof Error) return;
+    if (!wb || wb instanceof Error) return;
     const table = tableRef.current;
     if (table && onMobileWidth) {
       // Measure at 100% once per sheet. CSS border rounding varies with zoom.
@@ -759,11 +820,13 @@ export function SheetView({ data, zoom, onInfo, onMobileWidth }: ViewProps) {
     onInfo?.(`${t('Sheet {n} of {total}', { n: active + 1, total: wb.SheetNames.length })} · ${t('Used range: {r}', { r: ref || t('empty') })}`);
   }, [wb, active]);
 
+  if (!wb) return <div className="loading">{t('Opening document…')}</div>;
   if (wb instanceof Error) return <ErrorBox msg={t('Cannot read workbook: {e}', { e: wb.message })} />;
 
   const name = wb.SheetNames[active];
   const ws = wb.Sheets[name];
-  const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');
+  // Vùng có dữ liệu thật, không theo vùng tệp tự khai (có tệp khai tới XFD1048576)
+  const range = usedRange(ws);
   const rows = Math.min(Math.max(range.e.r + 1, 50), MAX_ROWS);
   const cols = Math.min(Math.max(range.e.c + 1, 20), MAX_COLS);
   const colW = (ws['!cols'] || []).map((c) => (c?.wpx ? c.wpx : c?.wch ? c.wch * 7 + 5 : undefined));
@@ -772,17 +835,19 @@ export function SheetView({ data, zoom, onInfo, onMobileWidth }: ViewProps) {
   const span = new Map<string, { rs: number; cs: number }>();
   const hidden = new Set<string>();
   for (const m of ws['!merges'] || []) {
-    span.set(`${m.s.r},${m.s.c}`, { rs: m.e.r - m.s.r + 1, cs: m.e.c - m.s.c + 1 });
-    for (let r = m.s.r; r <= m.e.r; r++) for (let c = m.s.c; c <= m.e.c; c++) if (r !== m.s.r || c !== m.s.c) hidden.add(`${r},${c}`);
+    const er = Math.min(m.e.r, rows - 1), ec = Math.min(m.e.c, cols - 1);
+    if (m.s.r > er || m.s.c > ec) continue;
+    span.set(`${m.s.r},${m.s.c}`, { rs: er - m.s.r + 1, cs: ec - m.s.c + 1 });
+    for (let r = m.s.r; r <= er; r++) for (let c = m.s.c; c <= ec; c++) if (r !== m.s.r || c !== m.s.c) hidden.add(`${r},${c}`);
   }
 
-  const selCell = ws[XLSX.utils.encode_cell(sel)] as XLSX.CellObject | undefined;
+  const selCell = ws[colName(sel.c) + (sel.r + 1)] as CellObject | undefined;
   const formula = selCell?.f ? `=${selCell.f}` : selCell ? String(selCell.w ?? selCell.v ?? '') : '';
 
   return (
     <div className="sheet">
       <div className="formula-bar">
-        <div className="name-box">{XLSX.utils.encode_cell(sel)}</div>
+        <div className="name-box">{colName(sel.c) + (sel.r + 1)}</div>
         <div className="fx">fx</div>
         <input readOnly value={formula} />
       </div>
@@ -792,7 +857,7 @@ export function SheetView({ data, zoom, onInfo, onMobileWidth }: ViewProps) {
             <tr>
               <th className="corner" />
               {Array.from({ length: cols }, (_, c) => (
-                <th key={c} className={c === sel.c ? 'hl' : ''} style={{ minWidth: colW[c] ?? 72, maxWidth: colW[c] ?? 72 }}>{XLSX.utils.encode_col(c)}</th>
+                <th key={c} className={c === sel.c ? 'hl' : ''} style={{ minWidth: colW[c] ?? 72, maxWidth: colW[c] ?? 72 }}>{colName(c)}</th>
               ))}
             </tr>
           </thead>
@@ -803,7 +868,7 @@ export function SheetView({ data, zoom, onInfo, onMobileWidth }: ViewProps) {
                 {Array.from({ length: cols }, (_, c) => {
                   const k = `${r},${c}`;
                   if (hidden.has(k)) return null;
-                  const cell = ws[XLSX.utils.encode_cell({ r, c })] as XLSX.CellObject | undefined;
+                  const cell = ws[colName(c) + (r + 1)] as CellObject | undefined;
                   const sp = span.get(k);
                   const isNum = cell?.t === 'n';
                   return (

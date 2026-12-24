@@ -82,6 +82,19 @@
 
   var current = null;
 
+  // Câu trả lời của "máy chủ" tới trình soạn ở một lượt sau, như mạng thật, nhưng KHÔNG dùng setTimeout: khung trình soạn khác nguồn
+  // với app, nên lúc bị ẩn (đang mở trang Tệp / trang In, hoặc tài liệu ở thẻ khác) trình duyệt chỉ cho hẹn giờ chạy mỗi giây một lần.
+  // Câu trả lời tới chậm cả giây thì lệnh Lưu / In của app dễ chen vào giữa một lượt ghi thay đổi của trình soạn.
+  var soonQueue = [], soonPort = null;
+  try {
+    var mc = new MessageChannel();
+    mc.port1.onmessage = function () { var f = soonQueue.shift(); if (f) f(); };
+    soonPort = mc.port2;
+  } catch (e) { /* không có MessageChannel: dùng hẹn giờ như trước */ }
+  function soon(fn) {
+    if (soonPort) { soonQueue.push(fn); soonPort.postMessage(0); } else setTimeout(fn, 0);
+  }
+
   /** Ổ cắm giả: mọi "máy chủ" chạy ngay trong khung trình soạn. */
   function Socket(opts) {
     Emitter.call(this);
@@ -90,14 +103,20 @@
     this.auth = this.opts.auth || {};
     this.io = new Manager();
     this.connected = false;
-    this.st = { docId: null, uid: 'gl', indexUser: 1, changes: 0, opened: false };
+    this.st = { docId: null, uid: 'gl', indexUser: 1, changes: 0, opened: false, saving: false };
     var self = this;
     setTimeout(function () { self.connect(); }, 0);
   }
   Socket.prototype = Object.create(Emitter.prototype);
   Socket.prototype.reply = function (msg) {
     var self = this;
-    setTimeout(function () { if (self.connected) { log('<=', msg.type, msg); self.fire('message', msg); } }, 0);
+    soon(function () {
+      if (!self.connected) return;
+      log('<=', msg.type, msg);
+      self.fire('message', msg);
+      // Trình soạn vừa xử lý xong câu "đã ghi xong" của một lượt ghi thay đổi: báo cho lệnh flush đang chờ (xem flush bên dưới)
+      if (msg.type === 'unSaveLock') { self.st.saving = false; flushed(); }
+    });
   };
   Socket.prototype.connect = function () {
     if (this.connected) return this;
@@ -144,6 +163,7 @@
 
   Socket.prototype.openDocument = function () {
     var self = this, id = this.st.docId;
+    notifyHost('opening'); // app biết khung dựng sẵn đã nhận tài liệu
     getJson(BASE + 'gl/doc/' + encodeURIComponent(id) + '/files').then(function (files) {
       self.reply({ type: 'documentOpen', data: { type: 'open', status: 'ok', data: files, openedAt: Date.now() } });
     }, function (e) {
@@ -182,6 +202,8 @@
         this.onAuth(m);
         break;
       case 'isSaveLock':
+        // Một lượt ghi thay đổi của trình soạn bắt đầu ở đây và kết thúc khi trình soạn nhận câu 'unSaveLock'
+        st.saving = true;
         this.reply({ type: 'saveLock', saveLock: false });
         break;
       case 'saveChanges':
@@ -191,6 +213,10 @@
         notifyHost('changes');
         break;
       case 'unLockDocument':
+      // 'unSaveLock': trình soạn xin thôi ghi vì lúc được phép ghi thì nó đang bận việc khác (app vừa gọi xuất tệp để Lưu / In).
+      // Phải trả lời như Document Server thật. Không trả lời thì trình soạn chờ mãi: từ đó không tự ghi thay đổi nữa và luôn báo
+      // "đang có thay đổi", nên app không còn biết người dùng sửa thêm (không dấu chưa lưu, không tự động lưu, đóng không hỏi).
+      case 'unSaveLock':
         this.reply({ type: 'unSaveLock', index: -1, syncChangesIndex: -1, time: -1 });
         break;
       case 'getLock': {
@@ -324,34 +350,87 @@
   window.addEventListener('keydown', function (e) {
     var c = combo(e);
     if (RELOAD_KEYS.indexOf(c) >= 0) { e.preventDefault(); return; }
+    // Ctrl+Shift+P của WebView2 mở thẳng hộp thoại in của hệ thống: chặn hành vi đó. Không chặn lan truyền: trình soạn vẫn nhận
+    // phím này như trước (với ONLYOFFICE là chèn số trang tại con trỏ).
+    if (c === 'Ctrl+Shift+P') { e.preventDefault(); return; }
     if (APP_KEYS.indexOf(c) < 0) return;
     e.preventDefault();
     e.stopPropagation();
     notifyHost('key', { key: e.key.length === 1 ? e.key.toLowerCase() : e.key, code: e.code, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey });
   }, true);
 
+  /* ---------- In: mọi lệnh In của trình soạn mở trang In của GreenLight ---------- */
+  // Nút In trên thanh công cụ và "In vùng chọn" ở menu chuột phải: trình soạn dựng tệp PDF rồi nạp nó vào khung ẩn
+  // #id-print-frame để gọi hộp thoại in của trình duyệt (web-apps/apps/documenteditor/main/app/controller/Main.js, onPrintUrl).
+  // Chặn đúng lúc khung ẩn nhận địa chỉ tệp PDF: không nạp, chỉ báo địa chỉ cho app. App mở trang In của mình với đúng tệp đó
+  // (xem trước, chọn máy in...), nên "In vùng chọn" vẫn chỉ in vùng chọn. Ctrl+P đã được chuyển ra app ở trên.
+  (function () {
+    var src = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+    if (src && src.get && src.set) {
+      Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+        configurable: true,
+        enumerable: src.enumerable,
+        get: function () { return src.get.call(this); },
+        set: function (v) {
+          if (this.id === 'id-print-frame') { notifyHost('print', { url: String(v) }); return; }
+          src.set.call(this, v);
+        },
+      });
+    }
+    // Phòng khi có chỗ khác trong trình soạn gọi thẳng window.print(): cũng mở trang In của app (in cả tài liệu)
+    window.print = function () { notifyHost('print'); };
+  })();
+
   function api() { return window.Asc && window.Asc.editor ? window.Asc.editor : window.editor; }
 
-  /* ---------- Giao diện: chữ ONLYOFFICE nằm bên phải thanh thẻ, ẩn thẻ Tệp của trình soạn ---------- */
+  /* ---------- Ghi hết thay đổi trước khi app xuất tệp ---------- */
+  // Trình soạn gom thay đổi rồi mới "ghi lên máy chủ" (khoảng 1-3 giây sau lần sửa cuối, lâu hơn khi khung đang bị ẩn), và chỉ báo
+  // "tài liệu đã thay đổi" ở lần sửa đầu tiên sau mỗi lượt ghi. App xuất tệp để Lưu trong lúc còn thay đổi chưa ghi thì: lượt ghi
+  // tới sau khi đã lưu xong làm thẻ hiện lại dấu chưa lưu dù tệp đã đủ, còn lần sửa ngay sau đó lại không được báo riêng.
+  // Vì vậy trước mỗi lần xuất tệp app gửi lệnh 'flush': ghi hết thay đổi đang chờ rồi mới trả lời, để mọi tin báo thay đổi tới
+  // sau đó đều là thay đổi thật sau lúc xuất tệp.
+  //   state 'clean': không có gì chờ ghi; 'sent': vừa ghi xong; 'busy': lúc này trình soạn không ghi được (app cứ xuất tệp như cũ).
+  var flushWaiters = [];
+  function flushed() {
+    var ws = flushWaiters; flushWaiters = [];
+    for (var i = 0; i < ws.length; i++) { try { ws[i]('sent'); } catch (e) { console.error('[gl-oo]', e); } }
+  }
+  function flush(done) {
+    var a = api(), modified = false;
+    try { modified = !!(a && a.isDocumentModified()); } catch (e) { /* trình soạn chưa sẵn sàng */ }
+    if (!modified) { done('clean'); return; }
+    var started = false;
+    try { started = a.asc_Save(true) === true; } catch (e) { console.error('[gl-oo] flush', e); }
+    // Không bắt đầu được lượt mới mà cũng không có lượt nào đang chạy: trình soạn đang bận (đang tải ảnh, đang dán...), không chờ
+    if (!started && !(current && current.st.saving)) { done('busy'); return; }
+    flushWaiters.push(done);
+  }
+  // Phòng xa: bình thường trình soạn ghi thay đổi sau 1-3 giây. Nó báo "đang có thay đổi chưa ghi" suốt 6-9 giây liền (gõ không nghỉ,
+  // đang mở khung sửa biểu đồ, hoặc bị kẹt vì một lý do chưa biết) thì cứ báo app là tài liệu đã thay đổi, rồi nhắc lại mỗi 9 giây.
+  // Thà thẻ hiện dấu chưa lưu thừa còn hơn một lần sửa không được báo: không tự động lưu, đóng app không hỏi lưu.
+  var modifiedChecks = 0;
+  setInterval(function () {
+    var a = api(), modified = false;
+    try { modified = !!(a && a.isDocumentModified()); } catch (e) { /* trình soạn chưa sẵn sàng */ }
+    modifiedChecks = modified ? modifiedChecks + 1 : 0;
+    if (modifiedChecks && modifiedChecks % 3 === 0) notifyHost('changes');
+  }, 3000);
+
+  /* ---------- Giao diện: ẩn logo ONLYOFFICE trên thanh thẻ và thẻ Tệp của trình soạn ---------- */
   (function () {
     var css = document.createElement('style');
-    css.textContent = '.box-tabs .extra.right .logo{flex:0 0 auto;display:flex;align-items:center}' +
-      '.box-tabs .extra.right .logo #header-logo{padding:6px 12px 6px 16px}' +
+    // Logo trên thanh thẻ: LICENSE.txt của ONLYOFFICE 10.0.0 không đòi giữ logo ở đây, chỉ đòi giao diện có chỗ dễ thấy nêu nguồn gốc,
+    // bản đã sửa đổi và giấy phép. Chỗ đó là Tệp > Tùy chọn > Thông tin ứng dụng (AboutBox trong app/src/App.tsx): đừng bỏ.
+    // Đổi phiên bản ONLYOFFICE thì đọc lại phần Additional Terms ở cuối licenses/LICENSE.txt.
+    css.textContent = 'section.logo,#header-logo{display:none!important}' +
       // Thẻ Tệp của trình soạn trùng với trang Tệp của GreenLight (Lưu, Lưu Như, In, Thông tin...): ẩn đi
       'li.ribtab[data-layout-name="toolbar-file"]{display:none!important}' +
       // Nút Giới thiệu (chữ i) ở thanh trái: logo, phiên bản và thông tin Ascensio System SIA đã nằm trong
-      // Tệp > Tùy chọn > Thông tin ứng dụng của GreenLight (AboutBox trong app/src/App.tsx); logo trên thanh thẻ vẫn giữ
+      // Tệp > Tùy chọn > Thông tin ứng dụng của GreenLight
       '#left-btn-about{display:none!important}' +
       // Macro đã tắt (bộ cài không kèm trình soạn mã Monaco)
       '#slot-btn-macros,[data-layout-name="toolbar-view-macros"]{display:none!important}';
     (document.head || document.documentElement).appendChild(css);
-    var tries = 0;
-    var timer = setInterval(function () {
-      var logo = document.querySelector('.box-tabs .extra.left .logo');
-      var right = document.querySelector('.box-tabs .extra.right > section');
-      if (logo && right) { right.appendChild(logo); clearInterval(timer); }
-      else if (++tries > 400) clearInterval(timer);
-    }, 150);
   })();
 
   /* ---------- Danh sách ngôn ngữ của chữ (thanh trạng thái, thẻ Cộng tác, menu chuột phải): chỉ tiếng Việt và tiếng Anh ---------- */
@@ -771,11 +850,21 @@
       } catch (err) { done(undefined, String((err && err.message) || err)); }
       return;
     }
+    if (d.glHost === 'flush') { flush(function (state) { notifyHost('flushed', { id: d.id, state: state }); }); return; }
     if (!a) return;
     try {
       if (d.glHost === 'undo') a.Undo();
       else if (d.glHost === 'redo') a.Redo();
     } catch (err) { console.error('[gl-oo]', err); }
   });
+  // app.js nạp hơn 160 tệp cùng lúc và để chúng chạy theo thứ tự về tới. Nhiều tệp trong đó dùng năm thứ dưới đây mà không khai báo
+  // với RequireJS: tệp nền về chậm (ổ đĩa chậm, phần mềm diệt vi-rút quét lần đầu...) thì tệp dùng nó báo lỗi, khung dừng giữa chừng
+  // và tài liệu không bao giờ mở xong. Nạp xong tệp nền rồi mới nạp phần còn lại. fetch.mjs đổi lời gọi require trong app.js sang hàm này.
+  // Kiểm lại bằng onlyoffice/test/load-order.mjs khi đổi phiên bản ONLYOFFICE.
+  var FIRST = ['common/main/lib/util/utils', 'common/main/lib/component/BaseView', 'common/main/lib/mods/tooltip', 'common/main/lib/controller/Desktop', 'common/main/lib/component/Window'];
+  window.GL_OO_require = function (mods, done) {
+    window.require(FIRST, function () { window.require(mods, done); });
+  };
+
   window.GLOO = { api: api };
 })();

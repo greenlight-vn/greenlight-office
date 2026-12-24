@@ -65,9 +65,14 @@ export function createOnlyoffice({ root, cacheDir = path.join(os.tmpdir(), 'gl-o
     });
   }
 
+  // Giống SafeOptions trong desktop/OnlyOffice.cs: x2t không được kết nối mạng, phần XML sau giải nén có mức trần
+  const NO_NETWORK = '<options><allowNetworkRequest>false</allowNetworkRequest></options>\n';
+  const SAFE_OPTIONS = `<m_oInputLimits><m_oInputLimit type="docx;dotx;docm;dotm"><m_oZip uncompressed="314572800" template="*.xml"/></m_oInputLimit><m_oInputLimit type="xlsx;xltx;xlsm;xltm"><m_oZip uncompressed="838860800" template="*.xml"/></m_oInputLimit><m_oInputLimit type="pptx;ppsx;potx;pptm;ppsm;potm"><m_oZip uncompressed="314572800" template="*.xml"/></m_oInputLimit></m_oInputLimits>
+`;
+
   /** Mỗi lần đổi dùng một thư mục tạm riêng rồi xoá: x2t để lại docx_unpacked/... trong thư mục tạm,
    *  dùng lại sẽ làm tệp kết quả lẫn phần thừa của lần đổi trước. */
-  async function convert({ from, to, format, tmp, extra = '' }) {
+  async function convert({ from, to, format, tmp, extra = '', net = false }) {
     const work = path.join(tmp, `c-${randomUUID()}`);
     await fs.mkdir(work, { recursive: true });
     const fonts = await getFonts();
@@ -81,7 +86,7 @@ export function createOnlyoffice({ root, cacheDir = path.join(os.tmpdir(), 'gl-o
 <m_sAllFontsPath>${xmlEsc(fonts.nativeAllFonts)}</m_sAllFontsPath>
 <m_sFontDir>${xmlEsc(fontsDir)}</m_sFontDir>
 <m_sTempDir>${xmlEsc(work)}</m_sTempDir>
-${extra}</TaskQueueDataConvert>`);
+${net ? '' : NO_NETWORK}${SAFE_OPTIONS}${extra}</TaskQueueDataConvert>`);
     try { await runX2t([params]); } finally { await fs.rm(work, { recursive: true, force: true }); }
     if (!existsSync(to)) throw new Error('x2t không tạo được tệp kết quả');
   }
@@ -156,7 +161,7 @@ ${extra}</TaskQueueDataConvert>`);
       const input = path.join(dir, `input.${ext}`);
       await fs.writeFile(input, await readBody(req));
       const t0 = Date.now();
-      await convert({ from: input, to: path.join(dir, 'out', 'Editor.bin'), format: FORMATS.bin, tmp: path.join(dir, 'tmp') });
+      await convert({ from: input, to: path.join(dir, 'out', 'Editor.bin'), format: FORMATS.bin, tmp: path.join(dir, 'tmp'), net: url.searchParams.get('net') === '1' });
       log(`ONLYOFFICE: mở ${name} (${Date.now() - t0} ms)`);
       return json({ id });
     }],

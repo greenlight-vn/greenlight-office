@@ -5,8 +5,13 @@
 //   trên trình duyệt: mở hộp thoại in, người dùng chọn "Lưu dưới dạng PDF".
 
 import { t } from './i18n';
+import { slideImagesReady } from './slidePrint';
 
-export interface PrintPages { html: string; w: number; h: number; count: number }
+export interface PrintPages {
+  html: string; w: number; h: number; count: number;
+  /** Trang đang xem lúc dựng các trang (đánh số từ 1), nếu biết: cho mục "In trang hiện tại" */
+  current?: number;
+}
 
 type Webview = { postMessage(m: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void; removeEventListener(t: 'message', f: (e: { data: unknown }) => void): void };
 const webview = (window as unknown as { chrome?: { webview?: Webview } }).chrome?.webview;
@@ -34,13 +39,15 @@ function mount(p: PrintPages) {
   document.body.appendChild(root);
   return () => { root.remove(); style.remove(); };
 }
+/** Trang chiếu (slidePrint.ts) giữ ảnh trong shadow root: chờ các ảnh đó nạp xong. Loại trang khác: xong ngay. */
+const slidesReady = () => slideImagesReady(document.getElementById('gl-print') ?? document.createDocumentFragment());
 
 export function printPages(p: PrintPages) {
   const unmount = mount(p);
   const done = () => { window.removeEventListener('afterprint', done); setTimeout(unmount, 100); };
   window.addEventListener('afterprint', done);
   // Chờ ảnh trong trang được nạp xong rồi mới in
-  setTimeout(() => window.print(), 150);
+  void slidesReady().then(() => setTimeout(() => window.print(), 150));
 }
 
 /** Xuất PDF. Trả về null nếu phải dùng hộp thoại in của trình duyệt. */
@@ -61,7 +68,7 @@ export async function pagesToPdf(p: PrintPages): Promise<ArrayBuffer | null> {
         resolve(buf.buffer);
       };
       webview!.addEventListener('message', h);
-      setTimeout(() => webview!.postMessage(JSON.stringify({ type: 'print-pdf', id, width: p.w / 96, height: p.h / 96 })), 150);
+      void slidesReady().then(() => setTimeout(() => webview!.postMessage(JSON.stringify({ type: 'print-pdf', id, width: p.w / 96, height: p.h / 96 })), 150));
       setTimeout(() => { webview!.removeEventListener('message', h); reject(new Error('PDF timeout')); }, 120000);
     });
   } finally { unmount(); }
@@ -132,6 +139,7 @@ export async function printTo(p: PrintPages, printer: string, job: Partial<Print
   try {
     // Chờ giải mã xong mọi ảnh trang (ảnh 600 dpi lớn, in sớm có thể ra trang trắng)
     await Promise.all([...document.querySelectorAll<HTMLImageElement>('#gl-print img')].map((i) => i.decode().catch(() => {})));
+    await slidesReady();
     await new Promise((r) => setTimeout(r, 200));
     await hostCall({
       type: 'print-pages', name64: b64(printer), copies: job.copies ?? 1, width: p.w / 96, height: p.h / 96,
@@ -143,14 +151,14 @@ export async function printTo(p: PrintPages, printer: string, job: Partial<Print
 /** Độ phân giải để dựng ảnh trang khi in: bằng độ phân giải máy in (300..600 dpi), không rõ thì 600 */
 export const printDpi = (p?: Printer) => Math.max(300, Math.min(600, p?.dpi || 600));
 
-/* ---------------- In nét (app Windows, desktop/PdfiumPrint.cs) ----------------
+/* ---------------- In mặc định, tới bản 1.4.45 gọi là "In nét" (app Windows, desktop/PdfiumPrint.cs) ----------------
    Tệp PDF đi thẳng tới máy in dạng vector qua PDFium (lõi PDF của Chrome/Edge), chạy trong tiến trình riêng của app.
    Cách cũ (printTo + pdfToPrintPages) chụp mỗi trang thành ảnh 600 dpi nên mép chữ nhoè; vẫn giữ để in những gì bộ in mới
    chưa nhận (ô biểu mẫu PDF thiếu hình hiển thị, khổ giấy lẫn lộn, đổi khổ / lề / nhiều trang mỗi tờ, máy in ra tệp...). */
-/** App Windows này có bộ in nét (GLPdfium.dll cài cạnh app) */
+/** App Windows này có bộ in của In mặc định (GLPdfium.dll cài cạnh app) */
 export const DIRECT_PDF = CAN_NATIVE_PDF && (window as Window & { __GL_DIRECT_PDF__?: number }).__GL_DIRECT_PDF__ === 1;
 const DIRECT_KEY = 'gl.print.directPdf.v1';
-/** Người dùng chọn In nét (mặc định) hay In tương thích (cách cũ): Tùy chọn > In, hoặc nút gạt ở trang In */
+/** Người dùng chọn In mặc định hay In tương thích (cách cũ) ở Tùy chọn > Chế độ in */
 export function preferDirect() { try { return localStorage.getItem(DIRECT_KEY) !== 'legacy'; } catch { return true; } }
 export function setPreferDirect(on: boolean) { try { localStorage.setItem(DIRECT_KEY, on ? 'direct' : 'legacy'); } catch { /* không lưu được: chỉ áp dụng lần này */ } }
 /** sent: đã gửi tới máy in. legacy: chưa gửi gì, in tiếp bằng cách cũ (reason: vì sao) */
@@ -162,7 +170,7 @@ const toBase64 = (buf: ArrayBuffer) => new Promise<string>((resolve, reject) => 
   r.onerror = r.onabort = () => reject(new Error(t('Could not read the PDF data.')));
   r.readAsDataURL(new Blob([buf], { type: 'application/pdf' }));
 });
-/** In tệp PDF bằng bộ in nét. Báo lỗi (throw) khi máy in có thể đã nhận một phần lệnh: không tự in lại bằng cách cũ. */
+/** In tệp PDF bằng bộ in của In mặc định. Báo lỗi (throw) khi máy in có thể đã nhận một phần lệnh: không tự in lại bằng cách cũ. */
 export async function printPdfDirect(pdf: ArrayBuffer, printer: string, pages: number[] | null, job: PrintJob, name: string): Promise<DirectResult> {
   if (!DIRECT_PDF || !printer) return { state: 'legacy', reason: 'unavailable' };
   if (job.perSheet !== 1) return { state: 'legacy', reason: 'layout' };
@@ -193,12 +201,12 @@ export async function printPdfDirect(pdf: ArrayBuffer, printer: string, pages: n
 export function directReason(reason: string): string {
   const r = reason.replace(/[:\s].*$/, '');
   const m: Record<string, string> = {
-    layout: 'paper size, orientation, margins or pages per sheet were changed', form: 'the PDF has form fields that sharp printing cannot draw',
+    layout: 'paper size, orientation, margins or pages per sheet were changed', form: 'the PDF has form fields that default printing cannot draw',
     'mixed-size': 'the pages have different paper sizes', 'no-paper': 'the printer has no paper of the document size',
     'virtual-printer': 'this printer saves to a file', restricted: 'the PDF limits printing', copies: 'the printer cannot print several copies itself',
-    large: 'the file is larger than 32 MB', open: 'the sharp printing engine could not read this PDF',
+    large: 'the file is larger than 32 MB', open: 'the default printing engine could not read this PDF',
   };
-  return t(m[r] ?? 'the sharp printing engine is not available for this job');
+  return t(m[r] ?? 'the default printing engine is not available for this job');
 }
 
 /** Đọc "1-3, 5, 8-" thành danh sách số trang (1..n). Sai cú pháp: null */

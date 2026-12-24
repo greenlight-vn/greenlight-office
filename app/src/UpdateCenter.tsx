@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, dateLocale } from './i18n';
 import { getServer } from './converter';
-import { CURRENT_VERSION, IS_DESKTOP, fetchLatest, installViaShell, updateKind, type Release, type ShellEvent, type UpdateKind } from './update';
+import { CURRENT_VERSION, IS_DESKTOP, canGoBack, fetchLatest, installViaShell, onAskUpdate, updateKind, type Release, type ShellEvent, type UpdateKind } from './update';
 
 const RETRY_MS = 5 * 60e3;      // kiểm tra lại khi lần trước không kết nối được
 const RECHECK_MS = 30 * 60e3;   // kiểm tra định kỳ khi app mở lâu
@@ -13,6 +13,7 @@ type Phase = 'closed' | 'prompt' | 'progress' | 'error';
  * - Lúc mở app kiểm tra được và có bản mới -> hiện khung thông báo.
  * - Không kiểm tra được lúc mở (mất mạng...), hoặc người dùng chọn "Để sau" -> tự kiểm tra lại,
  *   có bản mới thì hiện chuông ở góc trên bên phải; bấm vào để xem nội dung và cập nhật.
+ * - Đổi kênh hoặc bấm nút ở Tùy chọn > Kênh cập nhật (askUpdate) -> kiểm tra lại ngay theo kênh mới.
  */
 export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
   const [rel, setRel] = useState<Release | null>(null);
@@ -21,30 +22,46 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
   const [progress, setProgress] = useState<{ received: number; total: number } | null>(null);
   const [stage, setStage] = useState('');
   const [err, setErr] = useState('');
+  // Đang mời cài lại bản ổn định thấp hơn bản đang chạy (không phải bản mới nên không hiện chuông)
+  const [back, setBack] = useState(false);
   const stop = useRef<() => void>(() => {});
 
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
-    const check = async (first: boolean) => {
+    let seq = 0;
+    const check = async (why: 'start' | 'timer' | 'asked' | 'back') => {
+      const my = ++seq;
+      clearTimeout(timer);
       let ok = true;
       try {
         const r = await fetchLatest();
-        if (!alive) return;
-        const k = updateKind(r);
-        setRel(r); setKind(k);
-        // Chỉ bật khung thông báo ở lần kiểm tra đầu tiên khi mở app (và chưa bỏ qua bản này trong phiên)
-        if (first && k && sessionStorage.getItem('gl.update.later') !== r!.version) setPhase('prompt');
+        // Vừa đổi kênh trong lúc chờ: câu trả lời này là của kênh cũ
+        if (!alive || my !== seq) return;
+        const goBack = why === 'back' && canGoBack(r);
+        const k = goBack ? 'install' : updateKind(r);
+        setRel(r); setKind(k); setBack(goBack);
+        // Tự bật khung thông báo ở lần kiểm tra đầu tiên khi mở app (và chưa bỏ qua bản này trong phiên), hoặc khi người dùng vừa yêu cầu
+        if (k && (why === 'asked' || goBack || (why === 'start' && sessionStorage.getItem('gl.update.later') !== r!.version))) setPhase('prompt');
       } catch { ok = false; }
-      if (alive) timer = setTimeout(() => check(false), ok ? RECHECK_MS : RETRY_MS);
+      if (alive && my === seq) timer = setTimeout(() => check('timer'), ok ? RECHECK_MS : RETRY_MS);
     };
-    check(true);
-    return () => { alive = false; clearTimeout(timer); stop.current(); };
+    check('start');
+    const off = onAskUpdate((goBack) => {
+      // Bỏ ngay thông báo của kênh cũ, để mất mạng cũng không mời cài nhầm bản thử nghiệm
+      setPhase('closed'); setRel(null); setKind(null); setBack(false);
+      void check(goBack ? 'back' : 'asked');
+    });
+    return () => { alive = false; clearTimeout(timer); off(); stop.current(); };
   }, []);
 
   if (!rel || !kind) return null;
 
-  const later = () => { sessionStorage.setItem('gl.update.later', rel.version); setPhase('closed'); };
+  const later = () => {
+    setPhase('closed');
+    if (back) { setKind(null); setBack(false); } else sessionStorage.setItem('gl.update.later', rel.version);
+  };
+  const beta = rel.channel === 'beta';
   const start = () => {
     if (hasUnsaved() && !confirm(t('Some documents have unsaved changes. Save them first, or continue and lose the changes?'))) return;
     setErr(''); setProgress(null); setPhase('progress');
@@ -65,13 +82,13 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
 
   return (
     <>
-      <button className="upd-bell" title={t('A new update is available')} onClick={() => setPhase('prompt')}>
+      {!back && <button className="upd-bell" title={t('A new update is available')} onClick={() => setPhase('prompt')}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
         </svg>
         <span className="upd-dot" />
         <span className="upd-bell-txt">{t('Update {v}', { v: rel.version })}</span>
-      </button>
+      </button>}
       {phase !== 'closed' && (
         <div className="upd-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && phase === 'prompt') later(); }}>
           <div className="dialog upd-dlg" role="dialog" aria-modal="true">
@@ -81,7 +98,7 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
             <div className="upd-head">
               <img src="/logo-mark.png" alt="" width={44} height={44} />
               <div>
-                <b>{t('A new version is available: {v}', { v: rel.version })}</b>
+                <b>{back ? t('Return to stable version {v}', { v: rel.version }) : t('A new version is available: {v}', { v: rel.version })}</b>{beta && <span className="upd-beta">{t('Beta')}</span>}
                 <div className="muted">{t('Current version: {v}', { v: CURRENT_VERSION })} · {new Date(rel.publishedAt).toLocaleDateString(dateLocale)}</div>
               </div>
             </div>
@@ -97,12 +114,12 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
             {phase === 'error' && <div className="upd-err">{t('Update failed: {e}', { e: err })}</div>}
             <div className="dlg-btns">
               {phase === 'prompt' && <>
-                <span className="dlg-msg muted">{kind === 'install' ? t('The app will close and reopen automatically.') : IS_DESKTOP ? '' : t('The page will reload.')}</span>
+                <span className="dlg-msg muted">{back ? t('The app will close and reopen with the stable version. Your settings are kept.') : kind === 'install' ? t('The app will close and reopen automatically.') : IS_DESKTOP ? '' : t('The page will reload.')}</span>
                 <button className="btn" onClick={later}>{t('Later')}</button>
-                <button className="btn primary" autoFocus onClick={start}>{t('Update now')}</button>
+                <button className="btn primary" autoFocus onClick={start}>{back ? t('Install stable version') : t('Update now')}</button>
               </>}
               {phase === 'error' && <>
-                <a className="btn" href={rel.package ? `${getServer()}/api/update/download` : '#'} download>{t('Download installer')}</a>
+                <a className="btn" href={rel.package ? new URL(rel.package.url, getServer() + '/').href : '#'} download>{t('Download installer')}</a>
                 <button className="btn" onClick={later}>{t('Close')}</button>
                 <button className="btn primary" onClick={start}>{t('Try again')}</button>
               </>}

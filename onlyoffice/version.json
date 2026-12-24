@@ -1,7 +1,7 @@
 {
   "version": "10.0.0",
   "build": 169,
-  "glRev": 4,
+  "glRev": 9,
   "glRevNote": "Tăng số này mỗi khi đổi gl/shim.js hoặc cách vá tệp của trình soạn: nó nằm trong đường dẫn (/onlyoffice/10.0.0-169.gl2/...) để WebView không dùng lại bản đã lưu đệm.",
   "editors": {
     "note": "Bản web của web-apps + sdkjs (gói Document Server). Bản trong Desktop Editors gọi window.AscDesktopEditor nên không chạy được trong WebView thường.",

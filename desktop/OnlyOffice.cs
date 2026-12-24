@@ -164,7 +164,7 @@ namespace GreenLightOffice
                     return JsonReply("{\"ok\":true,\"version\":" + Json.Str(Version) + ",\"build\":" + (Build > 0 ? Build.ToString(CultureInfo.InvariantCulture) : "null")
                         + ",\"fontsBuilding\":" + (fontsBuilding && fonts == null ? "true" : "false")
                         + ",\"served\":" + System.Threading.Interlocked.Read(ref staticServed).ToString(CultureInfo.InvariantCulture) + "}");
-                if (post && seg.Length == 2 && seg[1] == "open") return Open(Query(query, "name"), body);
+                if (post && seg.Length == 2 && seg[1] == "open") return Open(Query(query, "name"), body, Query(query, "net") == "1");
                 if (post && seg.Length == 2 && seg[1] == "convert") return ConvertFile(Query(query, "name"), Query(query, "to"), body);
                 if (get && seg.Length == 4 && seg[1] == "doc" && seg[3] == "files") return JsonReply(ListFiles(seg[2]));
                 if (get && seg.Length >= 4 && seg[1] == "doc")
@@ -215,7 +215,7 @@ namespace GreenLightOffice
 
         /* ---------------- Mở tài liệu ---------------- */
 
-        Reply Open(string name, byte[] body)
+        Reply Open(string name, byte[] body, bool net)
         {
             if (string.IsNullOrEmpty(name)) name = "document.docx";
             var ext = Regex.Replace(Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), "[^a-z0-9]", "");
@@ -226,7 +226,7 @@ namespace GreenLightOffice
             var input = Path.Combine(dir, "input." + ext);
             File.WriteAllBytes(input, body);
             var sw = Stopwatch.StartNew();
-            try { Convert(input, Path.Combine(dir, "out", "Editor.bin"), FmtEditorBin, Path.Combine(dir, "tmp"), ""); }
+            try { Convert(input, Path.Combine(dir, "out", "Editor.bin"), FmtEditorBin, Path.Combine(dir, "tmp"), "", net); }
             catch { try { Directory.Delete(dir, true); } catch { } throw; }
             log("ONLYOFFICE: mở " + name + " (" + sw.ElapsedMilliseconds + " ms)");
             return JsonReply("{\"id\":" + Json.Str(id) + "}");
@@ -383,9 +383,21 @@ namespace GreenLightOffice
 
         static string Xml(string s) { return (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"); }
 
+        /// <summary>Giới hạn cho x2t khi đọc tệp lạ:
+        /// - không cho kết nối mạng: ảnh liên kết ngoài (TargetMode="External") làm máy tự gọi tới địa chỉ do người gửi tệp đặt
+        ///   ngay khi mở, lộ địa chỉ mạng và lúc mở tệp. Chỉ khi người dùng bấm "Tải ảnh" (gl/open?net=1) mới cho kết nối;
+        /// - phần XML sau giải nén có mức trần: tệp vài trăm KB có thể cố ý bung ra hàng chục GB làm treo máy.</summary>
+        const string NoNetwork = "<options><allowNetworkRequest>false</allowNetworkRequest></options>\n";
+        const string SafeOptions =
+            "<m_oInputLimits>" +
+            "<m_oInputLimit type=\"docx;dotx;docm;dotm\"><m_oZip uncompressed=\"314572800\" template=\"*.xml\"/></m_oInputLimit>" +
+            "<m_oInputLimit type=\"xlsx;xltx;xlsm;xltm\"><m_oZip uncompressed=\"838860800\" template=\"*.xml\"/></m_oInputLimit>" +
+            "<m_oInputLimit type=\"pptx;ppsx;potx;pptm;ppsm;potm\"><m_oZip uncompressed=\"314572800\" template=\"*.xml\"/></m_oInputLimit>" +
+            "</m_oInputLimits>\n";
+
         /// <summary>Mỗi lần đổi dùng một thư mục tạm riêng rồi xoá: x2t để lại docx_unpacked\... trong thư mục tạm,
         /// dùng lại sẽ làm tệp kết quả lẫn phần thừa của lần đổi trước.</summary>
-        public void Convert(string from, string to, int format, string tmp, string extra)
+        public void Convert(string from, string to, int format, string tmp, string extra, bool net = false)
         {
             var f = GetFonts();
             var work = Path.Combine(tmp, "c-" + Guid.NewGuid().ToString("N"));
@@ -403,7 +415,7 @@ namespace GreenLightOffice
                     "<m_sAllFontsPath>" + Xml(f.NativeAllFonts) + "</m_sAllFontsPath>\n" +
                     "<m_sFontDir>" + Xml(f.Dir) + "</m_sFontDir>\n" +
                     "<m_sTempDir>" + Xml(work) + "</m_sTempDir>\n" +
-                    (extra ?? "") + "</TaskQueueDataConvert>", new UTF8Encoding(false));
+                    (net ? "" : NoNetwork) + SafeOptions + (extra ?? "") + "</TaskQueueDataConvert>", new UTF8Encoding(false));
                 RunX2t("\"" + pars + "\"");
             }
             finally { try { Directory.Delete(work, true); } catch { } }

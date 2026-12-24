@@ -350,7 +350,13 @@ namespace GreenLightOffice
 
                 int totalFiles = Math.Max(1, allEntries.Count(e => !e.IsDirectory));
                 int done = 0;
+                var zone = ReadZone(archivePath);
+                // Tệp do chính lượt này tạo ra: sai mật khẩu thì bỏ đi để lượt nhập lại không ra bản trùng "(2)"
+                var made = new System.Collections.Generic.List<string>();
+                string current = null;
 
+                try
+                {
                 using (var reader = archive.ExtractAllEntries())
                 {
                     while (reader.MoveToNextEntry())
@@ -368,8 +374,15 @@ namespace GreenLightOffice
 
                         Directory.CreateDirectory(Path.GetDirectoryName(target));
                         report(Math.Min(99, done * 100 / totalFiles), entry.Key ?? Path.GetFileName(target));
-                        using (var fs = File.Create(target))
+                        // Không ghi đè tệp đang có: đặt tên khác như Explorer ("bao-cao (2).docx")
+                        target = FreeName(target);
+                        using (var fs = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
+                        {
+                            made.Add(target); current = target;
                             reader.WriteEntryTo(fs);
+                        }
+                        current = null;
+                        if (zone != null) CopyZone(zone, target);
 
                         if (entry.LastModifiedTime.HasValue)
                         {
@@ -379,8 +392,57 @@ namespace GreenLightOffice
                         report(Math.Min(100, done * 100 / totalFiles), entry.Key ?? Path.GetFileName(target));
                     }
                 }
+                }
+                catch (Exception ex)
+                {
+                    // Tệp đang ghi dở là tệp hỏng; sai mật khẩu thì mọi tệp của lượt này (chưa từng có trước đó) đều làm lại
+                    if (!IsPasswordError(ex)) made.RemoveAll(f => f != current);
+                    foreach (var f in made) try { File.Delete(f); } catch { }
+                    throw;
+                }
                 return done;
             }
+        }
+
+        static string FreeName(string path)
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return path;
+            string dir = Path.GetDirectoryName(path), name = Path.GetFileNameWithoutExtension(path), ext = Path.GetExtension(path);
+            for (int i = 2; ; i++)
+            {
+                var p = Path.Combine(dir, name + " (" + i + ")" + ext);
+                if (!File.Exists(p) && !Directory.Exists(p)) return p;
+            }
+        }
+
+        // Tệp nén tải từ Internet mang dấu "Zone.Identifier" (luồng dữ liệu phụ của NTFS). Giải nén phải chép dấu này sang tệp con,
+        // nếu không Windows không còn cảnh báo khi chạy chương trình lấy từ tệp nén đó, và Office mở macro không qua Chế độ xem Được bảo vệ.
+        // .NET Framework không mở được đường dẫn có luồng phụ nên gọi thẳng CreateFile.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+        static byte[] ReadZone(string path)
+        {
+            try
+            {
+                using (var h = CreateFile(path + ":Zone.Identifier", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                {
+                    if (h.IsInvalid) return null;
+                    using (var fs = new FileStream(h, FileAccess.Read)) using (var ms = new MemoryStream()) { fs.CopyTo(ms); return ms.Length > 0 && ms.Length < 65536 ? ms.ToArray() : null; }
+                }
+            }
+            catch { return null; }
+        }
+        static void CopyZone(byte[] zone, string target)
+        {
+            try
+            {
+                using (var h = CreateFile(target + ":Zone.Identifier", 0x40000000, 0, IntPtr.Zero, 2, 0, IntPtr.Zero))
+                {
+                    if (h.IsInvalid) return; // ổ FAT/USB không có luồng phụ
+                    using (var fs = new FileStream(h, FileAccess.Write)) fs.Write(zone, 0, zone.Length);
+                }
+            }
+            catch { }
         }
 
         static string SafeDestPath(string rootFull, string rootWithSep, string rawKey)

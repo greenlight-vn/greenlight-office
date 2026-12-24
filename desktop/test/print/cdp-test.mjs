@@ -21,13 +21,13 @@ const check = (name, ok, info) => { results.push({ name, ok, info }); console.lo
 console.log('UA ' + await ev('navigator.userAgent'));
 check('__GL_DIRECT_PDF__ = 1', await ev('window.__GL_DIRECT_PDF__') === 1, await ev('window.__GL_DIRECT_PDF__'));
 
-// Giao dien: tep PDF mo tu dong lenh, Ctrl+P mo trang In co nut gat In net
+// Giao dien: tep PDF mo tu dong lenh, Ctrl+P mo trang In (nut gat che do in chi con o Tuy chon)
 for (let i = 0; i < 40 && !(await ev('!!document.querySelector(".pdf-page canvas")')); i++) await sleep(500);
 await send('Page.bringToFront');
 const key = async (type) => send('Input.dispatchKeyEvent', { type, modifiers: 2, key: 'p', code: 'KeyP', windowsVirtualKeyCode: 80 });
 await key('rawKeyDown'); await key('keyUp');
-for (let i = 0; i < 40 && !(await ev('!!document.querySelector(".print-sharp")')); i++) await sleep(500);
-check('Print page shows the sharp printing switch', await ev('!!document.querySelector(".print-sharp .gl-switch")'), await ev('document.querySelector(".print-sharp")?.textContent || null'));
+for (let i = 0; i < 40 && !(await ev('!!document.querySelector(".print-page")')); i++) await sleep(500);
+check('Print page open, no print mode switch on it', await ev('!!document.querySelector(".print-page") && !document.querySelector(".print-page [role=switch]")'), await ev('document.querySelector(".print-page [role=switch]")?.outerHTML || null'));
 await sleep(2500);
 const shot = await send('Page.captureScreenshot', { format: 'png' });
 fs.writeFileSync(path.join(resDir, 'print-page.png'), Buffer.from(shot.data, 'base64'));

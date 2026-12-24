@@ -15,7 +15,15 @@ namespace GreenLightOffice
 {
     static class Program
     {
-        const string PipeName = "GreenLightOffice.OpenFile";
+        /// <summary>Bản chạy thử cạnh bản đã cài (chỉ dùng khi kiểm thử): có biến môi trường GL_INSTANCE=tên thì app dùng thư mục dữ liệu,
+        /// khoá "chỉ một bản chạy" và ống nhận tệp riêng, nên không đụng tới bản đang cài, các tệp đang mở và dữ liệu của nó.</summary>
+        internal static readonly string Instance = ReadInstance();
+        static string ReadInstance()
+        {
+            var v = Environment.GetEnvironmentVariable("GL_INSTANCE") ?? "";
+            return System.Text.RegularExpressions.Regex.IsMatch(v, "^[A-Za-z0-9_]{1,32}$") ? "-" + v : "";
+        }
+        internal static readonly string PipeName = "GreenLightOffice.OpenFile" + Instance;
 
         [STAThread]
         static void Main(string[] args)
@@ -39,7 +47,7 @@ namespace GreenLightOffice
             }
             // Đã có cửa sổ GreenLight Office đang chạy: gửi tệp sang đó (mở thành thẻ mới) rồi thoát
             bool first;
-            var mutex = new System.Threading.Mutex(true, "Local\\GreenLightOffice.Single", out first);
+            var mutex = new System.Threading.Mutex(true, "Local\\GreenLightOffice.Single" + Instance, out first);
             if (!first)
             {
                 if (SendToRunning(files)) return;
@@ -47,7 +55,8 @@ namespace GreenLightOffice
             EnableHighDpi();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(files));
+            // Mỗi cửa sổ là một MainForm; app chạy tới khi cửa sổ cuối cùng đóng (Windows.cs)
+            MainForm.RunApp(files);
             GC.KeepAlive(mutex);
         }
 
@@ -188,18 +197,26 @@ namespace GreenLightOffice
     /// Cửa sổ chính: giao diện GreenLight Office được cài sẵn trong thư mục "web" (chạy cả khi không có mạng),
     /// máy chủ GreenLight chỉ dùng cho cập nhật, phản hồi và mở định dạng cũ (.doc, .xls, .ppt).
     /// </summary>
-    class MainForm : Form
+    partial class MainForm : Form
     {
         const string DefaultServer = "https://office.greenlight.com.vn";
         readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
         readonly string server;
-        readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GreenLightOffice");
+        static readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GreenLightOffice" + Program.Instance);
         const string AppHost = "greenlight.app";
         const string LocalFileHost = "localfile.greenlight.app";
         // Lõi ONLYOFFICE (trình soạn Word) chạy trong khung riêng ở địa chỉ ảo này; mọi yêu cầu do app trả lời, không ra mạng
         const string OnlyOfficeHost = "onlyoffice.greenlight.app";
-        OnlyOfficeEngine onlyoffice;
-        readonly string webDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "web");
+        // Mọi cửa sổ dùng chung một lõi (lõi dọn thư mục làm việc lúc khởi động nên chỉ được dựng một lần cho cả app)
+        static OnlyOfficeEngine onlyoffice;
+        static bool onlyofficeTried;
+        // Mọi cửa sổ dùng chung một môi trường WebView2 (một tiến trình trình duyệt, một hồ sơ)
+        static System.Threading.Tasks.Task<CoreWebView2Environment> sharedEnv;
+        static System.Threading.Tasks.Task<CoreWebView2Environment> SharedEnvironment()
+        {
+            return sharedEnv ?? (sharedEnv = CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2")));
+        }
+        static readonly string webDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "web");
         string home;
 
         readonly System.Collections.Generic.List<string> pendingFiles;
@@ -207,6 +224,7 @@ namespace GreenLightOffice
         bool appReady, isLocal;
         bool checkingClose, allowClose;
         bool lastMax = true;
+        bool wasPlain = true; // cửa sổ đang ở cỡ thường (không phóng to, không thu nhỏ)
 
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct RECT { public int Left, Top, Right, Bottom; }
@@ -223,6 +241,8 @@ namespace GreenLightOffice
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
 
@@ -242,6 +262,41 @@ namespace GreenLightOffice
             catch { }
         }
 
+        // ───────── Toàn màn hình (Trình chiếu, xem PDF và ảnh toàn màn hình) ─────────
+        // WebView2 chỉ phủ kín phần trong của cửa sổ, nên app tự đưa cửa sổ ra kín màn hình. Cửa sổ đang phóng to mà không làm vậy
+        // thì hở một dải ở chỗ thanh tác vụ. Trạng thái phóng to (WS_MAXIMIZE) giữ nguyên, nên nút phóng to / thu về không đổi.
+        const int GWL_STYLE = -16, FRAME = 0x00C70000; // WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+        const uint SWP_FULL = 0x0020 | 0x0010 | 0x0200; // FRAMECHANGED | NOACTIVATE | NOOWNERZORDER
+        bool fullScreen;
+        Rectangle beforeFull;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hWnd, int index, int value);
+
+        void SetFullScreen(bool on)
+        {
+            if (on == fullScreen || IsDisposed || !IsHandleCreated || WindowState == FormWindowState.Minimized && on) return;
+            var screen = Screen.FromHandle(Handle);
+            Rectangle to;
+            int style = GetWindowLong(Handle, GWL_STYLE);
+            if (on)
+            {
+                beforeFull = Bounds;
+                to = screen.Bounds;
+                style &= ~FRAME;
+            }
+            else
+            {
+                to = beforeFull;
+                style |= FRAME;
+                // Đang phóng to: tính lại theo màn hình hiện tại (viền của cửa sổ phóng to nằm ngoài vùng làm việc)
+                if (IsZoomed(Handle)) to = Rectangle.Inflate(screen.WorkingArea, GetMetric(32) + GetMetric(92), GetMetric(33) + GetMetric(92));
+            }
+            fullScreen = on; // đặt trước: WM_NCCALCSIZE bên dưới dựa vào giá trị này
+            SetWindowLong(Handle, GWL_STYLE, style);
+            SetWindowPos(Handle, IntPtr.Zero, to.X, to.Y, to.Width, to.Height, SWP_FULL);
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -253,8 +308,10 @@ namespace GreenLightOffice
         {
             const int WM_ACTIVATE = 0x0006;
             const int WM_NCCALCSIZE = 0x0083;
+            const int WM_WINDOWPOSCHANGED = 0x0047;
             if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
             {
+                if (fullScreen) { m.Result = IntPtr.Zero; return; } // không chừa viền
                 int bx = GetMetric(32) + GetMetric(92); // SM_CXFRAME + SM_CXPADDEDBORDER
                 int by = GetMetric(33) + GetMetric(92); // SM_CYFRAME + SM_CXPADDEDBORDER
                 var p = (NCCALCSIZE_PARAMS)System.Runtime.InteropServices.Marshal.PtrToStructure(m.LParam, typeof(NCCALCSIZE_PARAMS));
@@ -276,6 +333,21 @@ namespace GreenLightOffice
                 return;
             }
             if (m.Msg == WM_ACTIVATE) ExtendDwmFrame();
+            // Vừa thu về (từ phóng to hoặc thu nhỏ): WinForms tính lại cỡ theo khung chuẩn có thanh tiêu đề, trong khi app đã bỏ thanh đó,
+            // nên mỗi lần thu về cửa sổ cao thêm một thanh tiêu đề. Giữ đúng chỗ và cỡ Windows vừa trả lại.
+            if (m.Msg == WM_WINDOWPOSCHANGED)
+            {
+                bool plain = !IsZoomed(Handle) && !IsIconic(Handle), restored = plain && !wasPlain;
+                wasPlain = plain;
+                RECT was, now;
+                if (restored && GetWindowRect(Handle, out was))
+                {
+                    base.WndProc(ref m);
+                    if (GetWindowRect(Handle, out now) && !now.Equals(was))
+                        SetWindowPos(Handle, IntPtr.Zero, was.Left, was.Top, was.Right - was.Left, was.Bottom - was.Top, 0x0004 | 0x0010); // NOZORDER | NOACTIVATE
+                    return;
+                }
+            }
             base.WndProc(ref m);
         }
 
@@ -304,16 +376,32 @@ namespace GreenLightOffice
             }
         }
 
-        public MainForm(System.Collections.Generic.List<string> files)
+        /// <param name="take">Cửa sổ mở ra để nhận một thẻ kéo từ cửa sổ khác (rỗng: cửa sổ thường)</param>
+        /// <param name="place">Vị trí và cỡ cửa sổ (rỗng: phóng to như lần đầu mở app)</param>
+        MainForm(System.Collections.Generic.List<string> files, Transfer take, Rectangle? place)
         {
             pendingFiles = files ?? new System.Collections.Generic.List<string>();
-            StartPipeServer();
+            born = take;
+            RegisterWindow();
             server = ReadServer();
             Text = "GreenLight Office";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            StartPosition = FormStartPosition.CenterScreen;
-            using (var g = CreateGraphics()) { float k = g.DpiX / 96f; Size = new Size((int)(1280 * k), (int)(800 * k)); }
-            WindowState = FormWindowState.Maximized;
+            if (place.HasValue)
+            {
+                StartPosition = FormStartPosition.Manual;
+                Bounds = place.Value;
+                lastMax = false;
+            }
+            else
+            {
+                StartPosition = FormStartPosition.CenterScreen;
+                using (var g = CreateGraphics()) { float k = g.DpiX / 96f; Size = new Size((int)(1280 * k), (int)(800 * k)); }
+                // CreateGraphics ở trên đã tạo cửa sổ theo cỡ mặc định (nhỏ), nên phải tự đặt lại giữa màn hình theo cỡ vừa đổi
+                var wa = Screen.FromHandle(Handle).WorkingArea;
+                int w = Math.Min(Width, wa.Width), h = Math.Min(Height, wa.Height);
+                Bounds = new Rectangle(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2, w, h);
+                WindowState = FormWindowState.Maximized;
+            }
             SizeChanged += (_, __) =>
             {
                 if (!appReady || WindowState == FormWindowState.Minimized) return;
@@ -331,17 +419,16 @@ namespace GreenLightOffice
             {
                 try
                 {
-                    var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2"));
-                    await web.EnsureCoreWebView2Async(env);
+                    await web.EnsureCoreWebView2Async(await SharedEnvironment());
                 }
                 catch (WebView2RuntimeNotFoundException)
                 {
+                    sharedEnv = null;
                     if (await PromptInstallWebView2())
                     {
                         try
                         {
-                            var env2 = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2"));
-                            await web.EnsureCoreWebView2Async(env2);
+                            await web.EnsureCoreWebView2Async(await SharedEnvironment());
                         }
                         catch { Close(); return; }
                     }
@@ -357,6 +444,7 @@ namespace GreenLightOffice
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsZoomControlEnabled = true;
+                RoutePrintMenu(core);
                 // Giao diện cài sẵn: phục vụ thư mục "web" qua địa chỉ ảo http://greenlight.app/
                 isLocal = File.Exists(Path.Combine(webDir, "index.html"));
                 var localPrefix = $"http://{LocalFileHost}/";
@@ -365,20 +453,40 @@ namespace GreenLightOffice
                 {
                     if (!a.Request.Uri.StartsWith(localPrefix, StringComparison.OrdinalIgnoreCase)) return;
                     var token = Uri.UnescapeDataString(a.Request.Uri.Substring(localPrefix.Length));
+                    // Nội dung của thẻ đang chuyển giữa hai cửa sổ (Windows.cs)
+                    if (token.StartsWith("tab/", StringComparison.Ordinal)) { ServeTab(core, a, token.Substring(4)); return; }
                     if (!localFiles.TryRemove(token, out var path) || !File.Exists(path))
                     {
                         a.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Access-Control-Allow-Origin: *");
                         return;
                     }
-                    try
+                    // Đọc tệp ở luồng nền: tệp trên ổ mạng, USB có thể đọc lâu, đọc ngay ở đây thì cửa sổ đứng hình
+                    var deferral = a.GetDeferral();
+                    System.Threading.Tasks.Task.Run(() =>
                     {
-                        var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                        a.Response = core.Environment.CreateWebResourceResponse(fs, 200, "OK", "Content-Type: application/octet-stream\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
-                    }
-                    catch
-                    {
-                        a.Response = core.Environment.CreateWebResourceResponse(null, 500, "Error", "Access-Control-Allow-Origin: *");
-                    }
+                        Stream body = null;
+                        try
+                        {
+                            body = new FileInfo(path).Length <= 64L * 1024 * 1024 ? (Stream)new MemoryStream(ReadSharedBytes(path))
+                                : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        }
+                        catch { }
+                        try
+                        {
+                            BeginInvoke((Action)(() =>
+                            {
+                                try
+                                {
+                                    a.Response = body != null
+                                        ? core.Environment.CreateWebResourceResponse(body, 200, "OK", "Content-Type: application/octet-stream\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *")
+                                        : core.Environment.CreateWebResourceResponse(null, 500, "Error", "Access-Control-Allow-Origin: *");
+                                }
+                                catch { }
+                                try { deferral.Complete(); } catch { }
+                            }));
+                        }
+                        catch { /* cửa sổ đã đóng */ }
+                    });
                 };
                 if (isLocal)
                 {
@@ -393,8 +501,19 @@ namespace GreenLightOffice
                 {
                     try
                     {
-                        var engine = new OnlyOfficeEngine(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "onlyoffice"), Path.Combine(dataDir, "onlyoffice"), OnlyOfficeLog);
-                        if (engine.Available)
+                        if (!onlyofficeTried)
+                        {
+                            onlyofficeTried = true;
+                            var fresh = new OnlyOfficeEngine(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "onlyoffice"), Path.Combine(dataDir, "onlyoffice"), OnlyOfficeLog);
+                            if (fresh.Available)
+                            {
+                                onlyoffice = fresh;
+                                // Dọn thư mục làm việc cũ và lập danh sách phông ở luồng nền (lần đầu mất vài giây)
+                                System.Threading.ThreadPool.QueueUserWorkItem(state => fresh.WarmUp());
+                            }
+                        }
+                        var engine = onlyoffice;
+                        if (engine != null)
                         {
                             var ooPrefix = $"http://{OnlyOfficeHost}/";
                             // Kèm cả yêu cầu từ khung khác tiến trình và worker (WebView2 đời cũ chưa có thì dùng bộ lọc thường)
@@ -404,23 +523,25 @@ namespace GreenLightOffice
                             {
                                 if (a.Request.Uri.StartsWith(ooPrefix, StringComparison.OrdinalIgnoreCase)) ServeOnlyOffice(core, a, ooPrefix);
                             };
-                            onlyoffice = engine;
-                            // Dọn thư mục làm việc cũ và lập danh sách phông ở luồng nền (lần đầu mất vài giây)
-                            System.Threading.ThreadPool.QueueUserWorkItem(state => engine.WarmUp());
                             ooScript = $" window.__GL_ONLYOFFICE__ = {JsonString(ooPrefix + "onlyoffice/")};";
                         }
                     }
-                    catch (Exception ex) { onlyoffice = null; ooScript = ""; OnlyOfficeLog("Không khởi động được lõi ONLYOFFICE: " + ex.Message); }
+                    catch (Exception ex) { ooScript = ""; OnlyOfficeLog("Không khởi động được lõi ONLYOFFICE: " + ex.Message); }
                 }
+                // __GL_WINDOWS__ = 1: kéo thẻ ra thành cửa sổ riêng được (cần giao diện cài sẵn trên máy: nội dung thẻ đi qua địa chỉ ảo http).
+                // __GL_MAXIMIZED__: cửa sổ đang phóng to hay không, để nút phóng to / thu về hiện đúng ngay từ đầu.
+                var winScript = (isLocal ? " window.__GL_WINDOWS__ = 1;" : "") + " window.__GL_MAXIMIZED__ = " + (WindowState == FormWindowState.Maximized ? "true" : "false") + ";";
                 // __GL_DIRECT_PDF__ = 1: có bộ in nét (PdfiumPrint.cs, giao diện cài sẵn trên máy + GLPdfium.dll cạnh app)
                 var directPdf = isLocal && PdfiumPrint.Available ? 1 : 0;
-                await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__GL_SERVER__ = {JsonString(server)}; window.__GL_DESKTOP__ = {JsonString(AppVersion)}; window.__GL_CUSTOM_FRAME__ = true; window.__GL_DISK__ = 2; window.__GL_CLIP__ = 1; window.__GL_DIRECT_PDF__ = {directPdf};{ooScript}");
+                await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__GL_SERVER__ = {JsonString(server)}; window.__GL_DESKTOP__ = {JsonString(AppVersion)}; window.__GL_CUSTOM_FRAME__ = true; window.__GL_DISK__ = 2; window.__GL_CLIP__ = 1; window.__GL_DIRECT_PDF__ = {directPdf}; window.__GL_RAM_GB__ = {SysInfo.TotalMemoryGb()};{winScript}{ooScript}");
                 core.DocumentTitleChanged += (_, __) => Text = core.DocumentTitle;
+                core.ContainsFullScreenElementChanged += (_, __) => SetFullScreen(core.ContainsFullScreenElement);
                 // Liên kết ra ngoài (trang khác máy chủ) mở bằng trình duyệt mặc định
                 core.NewWindowRequested += (_, a) => { a.Handled = true; OpenExternal(a.Uri); };
                 core.NavigationStarting += (_, a) =>
                 {
-                    if (!a.Uri.StartsWith(server, StringComparison.OrdinalIgnoreCase) && !a.Uri.StartsWith($"http://{AppHost}/", StringComparison.OrdinalIgnoreCase)
+                    // So đúng nguồn (giao thức, tên máy, cổng): so phần đầu chuỗi thì địa chỉ giả kiểu https://office.greenlight.com.vn.xxx cũng lọt
+                    if (!SameOrigin(a.Uri, server) && !SameOrigin(a.Uri, $"http://{AppHost}/")
                         && !a.Uri.StartsWith("data:") && !a.Uri.StartsWith("about:"))
                     { a.Cancel = true; OpenExternal(a.Uri); }
                 };
@@ -429,14 +550,20 @@ namespace GreenLightOffice
                 {
                     string msg;
                     try { msg = a.TryGetWebMessageAsString(); } catch { return; }
-                    if (msg == "retry") core.Navigate(home);
-                    else if (Field(msg, "type") == "app-ready")
+                    if (msg == "retry") { core.Navigate(home); return; }
+                    // Các lệnh dưới đây lưu tệp, in, ký số, cài cập nhật...: chỉ nhận từ đúng giao diện của app
+                    if (!SameOrigin(a.Source, home)) return;
+                    if (Field(msg, "type") == "app-ready")
                     {
+                        bool reloaded = appReady;
                         appReady = true;
                         lastMax = WindowState == FormWindowState.Maximized;
                         Post("{\"type\":\"win-state\",\"maximized\":" + (lastMax ? "true" : "false") + "}");
+                        OnAppReady(reloaded);
                         FlushFiles();
                     }
+                    // Nhiều cửa sổ, kéo thẻ giữa các cửa sổ (Windows.cs)
+                    else if (OnWindowMessage(Field(msg, "type"), msg)) { }
                     else if (Field(msg, "type") == "win-drag")
                     {
                         ReleaseCapture();
@@ -491,8 +618,17 @@ namespace GreenLightOffice
                     else if (Field(msg, "type") == "sign-data") SignData(Field(msg, "id"), Field(msg, "thumb"), Field(msg, "data"), Field(msg, "pin"));
                     else if (Field(msg, "type") == "sign-verify") VerifySignature(Field(msg, "id"), Field(msg, "data"), Field(msg, "cms"));
                 };
-                core.Navigate(home);
+                // Cửa sổ mở ra để nhận một thẻ: ghi mã và tên thẻ vào địa chỉ, trang hiện thẻ chờ ngay từ khung hình đầu
+                core.Navigate(born != null && isLocal ? home + "#gl-take=" + born.Ref + "&n=" + Uri.EscapeDataString(born.Name ?? "") : home);
             };
+        }
+
+        /// <summary>Hai địa chỉ cùng nguồn: giao thức, tên máy và cổng giống hệt nhau.</summary>
+        static bool SameOrigin(string a, string b)
+        {
+            Uri x, y;
+            return Uri.TryCreate(a, UriKind.Absolute, out x) && Uri.TryCreate(b, UriKind.Absolute, out y)
+                && x.Scheme == y.Scheme && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase) && x.Port == y.Port;
         }
 
         /// <summary>Trả lời một yêu cầu của khung ONLYOFFICE (tệp của trình soạn, mở / lưu / xuất tài liệu bằng x2t).
@@ -556,7 +692,7 @@ namespace GreenLightOffice
 
         static readonly object ooLogLock = new object();
         /// <summary>Nhật ký của lõi ONLYOFFICE: %LOCALAPPDATA%\GreenLightOffice\onlyoffice\engine.log (tự cắt khi quá 1 MB).</summary>
-        void OnlyOfficeLog(string message)
+        static void OnlyOfficeLog(string message)
         {
             try
             {
@@ -572,41 +708,6 @@ namespace GreenLightOffice
             catch { }
         }
 
-        /// <summary>Nhận đường dẫn tệp từ lần mở sau (bấm đúp tệp trong Explorer khi app đang chạy)</summary>
-        void StartPipeServer()
-        {
-            var t = new System.Threading.Thread(() =>
-            {
-                while (true)
-                {
-                    try
-                    {
-                        using (var srv = new System.IO.Pipes.NamedPipeServerStream(Program_PipeName, System.IO.Pipes.PipeDirection.In))
-                        {
-                            srv.WaitForConnection();
-                            var text = new StreamReader(srv, System.Text.Encoding.UTF8).ReadToEnd();
-                            for (int w = 0; w < 60 && !IsHandleCreated && !IsDisposed; w++) System.Threading.Thread.Sleep(50);
-                            if (IsDisposed || !IsHandleCreated) continue;
-                            BeginInvoke((Action)(() =>
-                            {
-                                foreach (var rawLine in text.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
-                                {
-                                    var line = rawLine.Trim().Trim('"');
-                                    if (line != "--activate" && File.Exists(line)) pendingFiles.Add(Path.GetFullPath(line));
-                                }
-                                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Maximized;
-                                Activate(); TopMost = true; TopMost = false;
-                                FlushFiles();
-                            }));
-                        }
-                    }
-                    catch { System.Threading.Thread.Sleep(500); }
-                }
-            }) { IsBackground = true };
-            t.Start();
-        }
-        const string Program_PipeName = "GreenLightOffice.OpenFile";
-
         static byte[] ReadSharedBytes(string path)
         {
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -621,14 +722,17 @@ namespace GreenLightOffice
         void FlushFiles()
         {
             if (!appReady || web.CoreWebView2 == null) return;
+            // Tệp đang mở sẵn ở cửa sổ khác thì chuyển sang cửa sổ đó (Windows.cs)
+            RouteOpenFiles();
             foreach (var f in pendingFiles.ToArray())
             {
                 try
                 {
                     var fi = new FileInfo(f);
-                    allowedPaths.Add(f);
+                    allowedPaths.Add(f); RememberHost(f);
                     if (fi.Length > 300L * 1024 * 1024) { MessageBox.Show(this, "Tệp quá lớn để mở: " + fi.Name, "GreenLight Office"); continue; }
-                    if (isLocal && fi.Length > 20L * 1024 * 1024)
+                    // Tệp từ 2 MB: giao diện tải thẳng nội dung. Gửi kèm trong tin nhắn (base64) phải mã hoá, chép rồi giải mã lại, chậm và tốn bộ nhớ
+                    if (isLocal && fi.Length > 2L * 1024 * 1024)
                     {
                         var token = Guid.NewGuid().ToString("N");
                         localFiles[token] = f;
@@ -681,6 +785,31 @@ namespace GreenLightOffice
         {
             var m = Regex.Match(json ?? "", "\"" + name + "\"\\s*:\\s*([0-9.]+)");
             return m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+        }
+
+        /// <summary>Menu chuột phải mặc định của WebView2 có mục "In": nó mở hộp thoại in của trình duyệt và in chính giao diện app.
+        /// Giữ nguyên chỗ và tên mục đó nhưng đổi thành lệnh của app: giao diện nhận "print-request" rồi mở trang In (Tệp > In)
+        /// của tài liệu đang xem, như khi bấm Ctrl+P. Không có tài liệu để in thì không làm gì.</summary>
+        void RoutePrintMenu(CoreWebView2 core)
+        {
+            core.ContextMenuRequested += (_, e) =>
+            {
+                try
+                {
+                    var items = e.MenuItems;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        if (items[i].Name != "print") continue;
+                        var own = core.Environment.CreateContextMenuItem(items[i].Label, null, CoreWebView2ContextMenuItemKind.Command);
+                        own.CustomItemSelected += (s2, e2) => Post("{\"type\":\"print-request\"}");
+                        items.RemoveAt(i);
+                        items.Insert(i, own);
+                    }
+                }
+                catch { /* không đổi được thì bỏ hẳn mục In của trình duyệt, không để nó mở hộp thoại in của hệ thống */
+                    try { for (int i = e.MenuItems.Count - 1; i >= 0; i--) if (e.MenuItems[i].Name == "print") e.MenuItems.RemoveAt(i); } catch { }
+                }
+            };
         }
 
         /// <summary>Xuất PDF từ trang đang hiển thị (giao diện đã dựng sẵn các trang in), trả về dạng base64.</summary>
@@ -876,7 +1005,8 @@ namespace GreenLightOffice
             catch (Exception ex) { Post("{\"type\":\"printer-done\",\"id\":\"" + id + "\",\"error\":" + JsonString(ex.Message) + "}"); }
         }
 
-        int directBusy;
+        // Chung cho mọi cửa sổ: mỗi lúc chỉ một lệnh in nét (dùng chung thư mục làm việc)
+        static int directBusy;
         /// <summary>In nét: giao diện gửi tệp PDF (base64) + máy in + số bản, hai mặt, xếp bộ, trang; in bằng tiến trình PDFium riêng
         /// (PdfiumPrint.cs). Trả về state = sent / legacy (chưa gửi gì, giao diện in theo cách cũ) / error (không tự in lại).</summary>
         async void DirectPdf(string msg, string source)
@@ -928,12 +1058,26 @@ namespace GreenLightOffice
         /* ---------------- Lưu tệp xuống máy, mở tệp, tự động lưu ---------------- */
 
         // Chỉ ghi đè thẳng lên tệp mà người dùng đã mở bằng app hoặc đã chọn trong hộp thoại Lưu; đường dẫn khác luôn hỏi lại.
-        readonly System.Collections.Generic.HashSet<string> allowedPaths = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string AutosaveDir => Path.Combine(dataDir, "AutoSave");
+        // Chung cho mọi cửa sổ: thẻ kéo sang cửa sổ khác vẫn lưu đè được tệp gốc của nó.
+        static readonly System.Collections.Generic.HashSet<string> allowedPaths = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static string AutosaveDir => Path.Combine(dataDir, "AutoSave");
         static string SafeName(string name)
         {
             name = Regex.Replace(name ?? "", "[\\\\/:*?\"<>|\\x00-\\x1f]", "_").Trim().TrimStart('.');
             return name.Length == 0 ? "GreenLight" : name;
+        }
+        // Loại tệp app mở và lưu được. Giao diện không được tự ghi đè hay mở loại khác (.exe, .dll, .cmd, .lnk...);
+        // muốn lưu tên khác thì luôn qua hộp thoại Lưu của Windows để người dùng thấy.
+        static readonly Regex DocumentExt = new Regex(@"^\.(docx|docm|dotx|dotm|doc|dot|rtf|odt|ott|txt|log|md|html?|epub|fb2|xlsx|xlsm|xltx|xltm|xlsb|xls|xlt|ods|csv|tsv|tab|pptx|pptm|ppsx|ppsm|potx|potm|ppt|pps|pot|odp|pdf|png|jpe?g|jfif|gif|bmp|webp|svg|ico|tiff?|avif|heic|heif|zip|rar|7z|tar|gz|tgz|bz2|xz)$", RegexOptions.IgnoreCase);
+        static bool IsDocument(string path)
+        {
+            try
+            {
+                var full = Path.GetFullPath(path);
+                return DocumentExt.IsMatch(Path.GetExtension(full)) && full.IndexOf(':', 2) < 0 // "a.docx:b" là luồng dữ liệu ẩn
+                    && !full.StartsWith(Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory), StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
         }
         static bool IsId(string id) => Regex.IsMatch(id ?? "", "^[a-z0-9]{1,40}$");
 
@@ -978,7 +1122,7 @@ namespace GreenLightOffice
                 }
                 try { var dir = string.IsNullOrEmpty(path) ? null : Path.GetDirectoryName(path); if (dir != null && Directory.Exists(dir)) dlg.InitialDirectory = dir; } catch { }
                 if (dlg.ShowDialog(this) != DialogResult.OK) return null;
-                allowedPaths.Add(dlg.FileName);
+                allowedPaths.Add(dlg.FileName); RememberHost(dlg.FileName);
                 return dlg.FileName;
             }
         }
@@ -988,7 +1132,7 @@ namespace GreenLightOffice
             if (!IsId(id)) return;
             try
             {
-                if (dialog || string.IsNullOrEmpty(path) || !allowedPaths.Contains(path))
+                if (dialog || string.IsNullOrEmpty(path) || !allowedPaths.Contains(path) || !IsDocument(path))
                 {
                     path = AskSavePath(path, name);
                     if (path == null) { Post("{\"type\":\"disk-reply\",\"id\":\"" + id + "\",\"canceled\":true}"); return; }
@@ -1026,12 +1170,45 @@ namespace GreenLightOffice
             FlushFiles();
         }
 
+        // Các máy trong mạng (NAS, máy chủ tệp) mà người dùng đã mở tệp từ đó: mở lại không phải hỏi
+        string HostsFile => Path.Combine(dataDir, "network-hosts.txt");
+        static string UncHost(string path)
+        {
+            Uri u;
+            return Uri.TryCreate(Path.GetFullPath(path), UriKind.Absolute, out u) && u.IsUnc ? u.Host.ToLowerInvariant() : null;
+        }
+        bool KnownHost(string path)
+        {
+            var host = UncHost(path);
+            if (host == null) return true; // ổ đĩa trên máy hoặc ổ đã ánh xạ (Z:)
+            try { return File.Exists(HostsFile) && Array.IndexOf(File.ReadAllLines(HostsFile), host) >= 0; } catch { return false; }
+        }
+        void RememberHost(string path)
+        {
+            try
+            {
+                if (KnownHost(path)) return;
+                Directory.CreateDirectory(dataDir);
+                File.AppendAllText(HostsFile, UncHost(path) + Environment.NewLine);
+            }
+            catch { }
+        }
+
         /// <summary>Mở lại tệp theo đường dẫn đã lưu trong danh sách Gần đây (đọc bản mới nhất trên đĩa).</summary>
         void OpenPath(string id, string path)
         {
             if (!IsId(id)) return;
             var ok = false;
-            try { ok = !string.IsNullOrEmpty(path) && Path.IsPathRooted(path) && File.Exists(path); } catch { }
+            // Chỉ mở lại loại tệp app hỗ trợ và không nằm trong thư mục cài app. Tệp trên máy khác (\\\\máy\\thư mục) chỉ cần chạm vào là Windows
+            // gửi thông tin đăng nhập tới máy đó, nên máy chưa từng dùng (chưa mở tệp nào từ đó) thì hỏi người dùng một lần.
+            try
+            {
+                ok = !string.IsNullOrEmpty(path) && Path.IsPathRooted(path) && IsDocument(path);
+                if (ok && !allowedPaths.Contains(path) && !KnownHost(path))
+                    ok = MessageBox.Show(this, "Mở tệp trên máy khác trong mạng?\n\n" + path, "GreenLight Office", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                ok = ok && File.Exists(path);
+            }
+            catch { ok = false; }
             if (ok) { pendingFiles.Add(Path.GetFullPath(path)); FlushFiles(); }
             Post("{\"type\":\"disk-reply\",\"id\":\"" + id + "\",\"ok\":" + (ok ? "true" : "false") + "}");
         }
@@ -1041,6 +1218,7 @@ namespace GreenLightOffice
         {
             if (!IsId(id) || !IsId(key)) return;
             string error = null;
+            liveKeys[key] = this;
             try
             {
                 Directory.CreateDirectory(AutosaveDir);
@@ -1057,6 +1235,7 @@ namespace GreenLightOffice
         void AutosaveClear(string key)
         {
             if (!IsId(key)) return;
+            liveKeys.Remove(key);
             try { foreach (var f in Directory.GetFiles(AutosaveDir, key + "~*")) try { File.Delete(f); } catch { } } catch { }
         }
 
@@ -1073,6 +1252,8 @@ namespace GreenLightOffice
                     {
                         var cut = fi.Name.IndexOf('~');
                         if (cut < 1 || fi.Name.Contains(".~gl") || fi.LastWriteTime < DateTime.Now.AddDays(-30)) { try { fi.Delete(); } catch { } continue; }
+                        // Bản đang được một cửa sổ dùng, hoặc đã đem ra hỏi ở cửa sổ khác trong lần chạy này: không hỏi nữa (Windows.cs)
+                        if (!OfferLeftover(fi.Name)) continue;
                         if (!first) sb.Append(',');
                         first = false;
                         sb.Append("{\"file\":").Append(JsonString(fi.Name)).Append(",\"name\":").Append(JsonString(fi.Name.Substring(cut + 1)))
@@ -1322,7 +1503,7 @@ namespace GreenLightOffice
         void Post(string json) { try { BeginInvoke((Action)(() => web.CoreWebView2?.PostWebMessageAsJson(json))); } catch { } }
         void PostError(string message) => Post("{\"type\":\"update-error\",\"message\":\"" + message.Replace("\\", "/").Replace("\"", "'") + "\"}");
 
-        bool updating;
+        static bool updating;
         /// <summary>Tải gói cài đặt từ máy chủ GreenLight, kiểm tra SHA-256, cài ngầm; bộ cài tự đóng app cũ và mở bản mới.</summary>
         void InstallUpdate(string url, string sha256, string version)
         {
@@ -1334,29 +1515,35 @@ namespace GreenLightOffice
             if (!Regex.IsMatch(sha256 ?? "", "^[0-9a-fA-F]{64}$")) { PostError("Missing package checksum"); return; }
             if (!Regex.IsMatch(version ?? "", "^\\d+\\.\\d+\\.\\d+$")) version = "new";
             updating = true;
-            var file = Path.Combine(Path.GetTempPath(), $"GreenLight-Office-Setup-{version}.exe");
+            // Thư mục mới, tên ngẫu nhiên: chương trình khác không đặt sẵn được tệp giả (hay .dll giả) cạnh bộ cài
+            var folder = Path.Combine(Path.GetTempPath(), "GreenLightUpdate-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, $"GreenLight-Office-Setup-{version}.exe");
             var wc = new WebClient();
             wc.DownloadProgressChanged += (_, e) => Post($"{{\"type\":\"update-progress\",\"received\":{e.BytesReceived},\"total\":{e.TotalBytesToReceive}}}");
             wc.DownloadFileCompleted += (_, e) =>
             {
                 wc.Dispose();
-                if (e.Error != null) { updating = false; PostError(e.Error.Message); return; }
+                if (e.Error != null) { updating = false; try { Directory.Delete(folder, true); } catch { } PostError(e.Error.Message); return; }
                 try
                 {
                     Post("{\"type\":\"update-stage\",\"stage\":\"verifying\"}");
-                    string hash;
-                    using (var fs = File.OpenRead(file)) using (var sha = SHA256.Create())
-                        hash = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "");
-                    if (!hash.Equals(sha256, StringComparison.OrdinalIgnoreCase)) { File.Delete(file); throw new Exception("Package checksum does not match"); }
-                    Post("{\"type\":\"update-stage\",\"stage\":\"installing\"}");
-                    // /Q: chạy ngầm. install.cmd sẽ đóng app này, chép bản mới và mở lại.
-                    Process.Start(new ProcessStartInfo(file, "/Q") { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() });
+                    // Giữ tệp mở (chỉ cho đọc) từ lúc kiểm tra tới lúc chạy: không ai tráo được bộ cài ở giữa
+                    using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        string hash;
+                        using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "");
+                        if (!hash.Equals(sha256, StringComparison.OrdinalIgnoreCase)) throw new Exception("Package checksum does not match");
+                        Post("{\"type\":\"update-stage\",\"stage\":\"installing\"}");
+                        // /Q: chạy ngầm. install.cmd sẽ đóng app này, chép bản mới và mở lại.
+                        Process.Start(new ProcessStartInfo(file, "/Q") { UseShellExecute = true, WorkingDirectory = folder });
+                    }
                     Post("{\"type\":\"update-stage\",\"stage\":\"restarting\"}");
                     var t = new Timer { Interval = 4000 };
                     t.Tick += (__, ___) => { t.Stop(); Application.Exit(); };
                     t.Start();
                 }
-                catch (Exception ex) { updating = false; PostError(ex.Message); }
+                catch (Exception ex) { updating = false; try { Directory.Delete(folder, true); } catch { } PostError(ex.Message); }
             };
             wc.Headers[HttpRequestHeader.CacheControl] = "no-cache";
             wc.DownloadFileAsync(u, file);
@@ -1408,7 +1595,7 @@ button{{margin-top:14px;padding:6px 22px;border:1px solid #155c2e;background:#1f
             if (r == DialogResult.No) { OpenExternal(ManualUrl); return false; }
             if (r != DialogResult.Yes) return false;
 
-            var tmpDir = Path.Combine(Path.GetTempPath(), "GreenLightPrereq");
+            var tmpDir = Path.Combine(Path.GetTempPath(), "GreenLightPrereq-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmpDir);
             var exe = Path.Combine(tmpDir, "MicrosoftEdgeWebview2Setup.exe");
             try

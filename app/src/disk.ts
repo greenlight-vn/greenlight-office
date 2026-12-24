@@ -134,6 +134,26 @@ export function autosaveClear(id: string) {
 }
 export function forgetDoc(id: string) { autosaveClear(id); keys.delete(id); paths.delete(id); }
 
+/* ---------- Tài liệu chuyển sang cửa sổ khác (tabWindows.ts) ---------- */
+/** Khóa bản tự động lưu đang có của tài liệu; chưa tự động lưu lần nào thì rỗng */
+export const autosaveKeyOf = (id: string) => keys.get(id) ?? '';
+/** Tài liệu vừa nhận từ cửa sổ khác: dùng tiếp khóa tự động lưu cũ. Còn thay đổi chưa lưu thì chu kỳ tới ghi lại bản mới. */
+export function adoptAutosave(id: string, key: string, dirty: boolean) {
+  if (/^[a-z0-9]{1,40}$/.test(key)) keys.set(id, key);
+  if (dirty) changed.add(id);
+}
+/** Trước khi giao một tài liệu còn thay đổi chưa lưu cho cửa sổ khác: ghi ngay một bản tự động lưu, để lỡ cửa sổ kia
+ *  không mở lại được thì lần chạy sau vẫn khôi phục được. Trả về khóa của bản đó (rỗng: không ghi vì đã tắt tự động lưu). */
+export async function autosaveKeep(id: string, data: ArrayBuffer, name: string): Promise<string> {
+  if (!HAS_DISK || !getAutosave()) return keys.get(id) ?? '';
+  const key = keyOf(id);
+  await call({ type: 'autosave-write', key, name64: b64(name), data: toBase64(data) });
+  changed.delete(id);
+  return key;
+}
+/** Tài liệu đã sang cửa sổ khác: cửa sổ này quên nó, nhưng không xóa bản tự động lưu vì cửa sổ kia đang dùng tiếp */
+export function handOverDoc(id: string) { changed.delete(id); keys.delete(id); paths.delete(id); }
+
 export interface AutosaveFile { file: string; name: string; size: number; time: number }
 /** Các bản tự động lưu còn lại từ lần chạy trước (app tắt đột ngột) */
 export async function autosaveLeftovers(): Promise<AutosaveFile[]> {

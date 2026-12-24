@@ -20,15 +20,31 @@ import type { PageLayout, HFImg, Align } from './docxLayout';
 import { getServer } from './converter';
 import { PLATFORM, CURRENT_VERSION } from './update';
 import { UsageBars, QuotaMeter, fmtTok } from './usageChart';
+import { condenseHistory } from './aiHistory';
+import { BUILTIN_CLAUDE, FALLBACK_BETA, modelLabel, modelNameOf, modelTuning, nameList, trimClaudeList, type ClaudeModel } from './aiModels';
+import { ClaudeOptions } from './aiModelOptions';
 import { PROVIDERS, providerLabel, createSession, testKey, listModels, GOOGLE_KEY_PAGE, clipboardGeminiKey, findGeminiKey, geminiCandidates, AiError, type Provider, type ChatSession, type UserPart, type ModelInfo, type KeyTest } from './aiProviders';
 
 /* ---------------- Cấu hình ---------------- */
-export type AiModel = 'claude-opus-5-5' | 'claude-sonnet-5-5' | 'claude-haiku-5-5';
-export const AI_MODELS: { id: AiModel; label: string }[] = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
-];
+/** Mã mô hình Claude. Không còn là danh sách ghi cứng: lấy từ danh mục (aiModels.ts), cập nhật bằng nút "Cập nhật model mới nhất". */
+export type AiModel = string;
+/** Ba tên mô hình mà máy chủ GreenLight trước 1.4.45 nhận trong yêu cầu (xem chỗ gửi yêu cầu) */
+const OLD_SERVER_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+/** Danh sách mô hình Claude lấy ở lần cập nhật gần nhất (lưu trên máy này); chưa cập nhật lần nào thì là danh mục có sẵn */
+const CLAUDE_KEY = 'gl.ai.claudeModels';
+let claudeCache: ClaudeModel[] | null = null;
+function claudeModels(): ClaudeModel[] {
+  if (claudeCache) return claudeCache;
+  let list: ClaudeModel[] = [];
+  try { list = trimClaudeList((JSON.parse(localStorage.getItem(CLAUDE_KEY) || 'null') as { models?: unknown } | null)?.models); } catch { /* dữ liệu hỏng: dùng danh mục có sẵn */ }
+  return (claudeCache = list.length ? list : BUILTIN_CLAUDE);
+}
+function cacheClaudeModels(models: ClaudeModel[]) {
+  claudeCache = models;
+  try { localStorage.setItem(CLAUDE_KEY, JSON.stringify({ at: new Date().toISOString(), models })); } catch { /* chế độ riêng tư: chỉ giữ trong phiên này */ }
+}
+// Cửa sổ khác của app vừa cập nhật danh sách
+window.addEventListener('storage', (e) => { if (e.key === CLAUDE_KEY) claudeCache = null; });
 /** provider: nhà cung cấp đang dùng. key/model: Claude (bỏ trống key = dùng token công ty tặng). Khóa của GPT và Gemini lưu riêng. */
 export type AiConfig = { provider: Provider; key: string; model: AiModel; openaiKey: string; openaiModel: string; geminiKey: string; geminiModel: string };
 const CFG_KEY = 'gl.ai';
@@ -50,7 +66,7 @@ export function setAiConfig(c: AiConfig) { localStorage.setItem(CFG_KEY, JSON.st
 /** Mã máy ngẫu nhiên (không chứa thông tin cá nhân) để máy chủ đếm token theo từng máy */
 import { deviceId } from './device';
 export { deviceId };
-export type AiStatus = { model?: string; enabled: boolean; grant: number; dailyGrant?: number; dailyUsed?: number; dailyLeft?: number; dailyResetAt?: string | null; used: number; remaining: number; total: number; input: number; output: number; requests: number; blocked: boolean; resetAt: string | null; daily: { day: string; tokens: number }[] };
+export type AiStatus = { model?: string; /** Tên hiển thị của mô hình quản trị viên chọn (máy chủ từ 1.4.45) */ modelName?: string; enabled: boolean; grant: number; dailyGrant?: number; dailyUsed?: number; dailyLeft?: number; dailyResetAt?: string | null; used: number; remaining: number; total: number; input: number; output: number; requests: number; blocked: boolean; resetAt: string | null; daily: { day: string; tokens: number }[] };
 export async function fetchAiStatus(): Promise<AiStatus | null> {
   try {
     const r = await fetch(`${getServer()}/api/ai/status`, { headers: { 'x-api-key': deviceId() }, cache: 'no-store' });
@@ -87,13 +103,36 @@ function addOwnUsage(u: { input_tokens?: number | null; output_tokens?: number |
 }
 const last30 = (daily: Record<string, number>) => Array.from({ length: 30 }, (_, i) => { const d = new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10); return { day: d, tokens: daily[d] || 0 }; });
 
-/** Kiểm tra khóa API (gọi thử 1 yêu cầu rất nhỏ) */
+/** Kiểm tra khóa API: gọi thử 1 yêu cầu rất nhỏ nhưng cùng kiểu với yêu cầu thật của khung AI (trả lời dạng dòng chảy, có công cụ,
+    bộ nhớ đệm, tham số theo mô hình). Mô hình vừa chọn mà không nhận kiểu yêu cầu này thì biết ngay ở đây, trước khi lưu. */
 export async function testAiKey(c: AiConfig): Promise<string | null> {
   try {
     const client = makeClient(c, { maxRetries: 0 });
-    await client.messages.create({ model: c.model, max_tokens: 16, messages: [{ role: 'user', content: 'ping' }] });
+    const tune = modelTuning(c.model, claudeModels(), !c.key);
+    await client.beta.messages.stream({
+      model: c.model, max_tokens: 16, system: 'Reply with the single word OK.', messages: [{ role: 'user', content: 'ping' }],
+      tools: [{ name: 'noop', description: 'Test tool. Never call it.', input_schema: { type: 'object', properties: {}, additionalProperties: false }, eager_input_streaming: true }],
+      cache_control: { type: 'ephemeral' },
+      ...(tune.effort ? { output_config: { effort: 'medium' as const } } : {}),
+      ...(tune.fallbacks ? { betas: [FALLBACK_BETA], fallbacks: 'default' as const } : {}),
+    }).finalMessage();
     return null;
   } catch (e) { return errText(e); }
+}
+/** Danh sách mô hình Claude hiện có, mới nhất trước. Có khóa riêng: hỏi thẳng Anthropic bằng khóa đó.
+    Không có khóa: hỏi máy chủ GreenLight (danh mục của khóa công ty, cùng dạng với Models API). */
+async function listClaudeModels(c: AiConfig): Promise<ClaudeModel[]> {
+  const client = makeClient(c, { maxRetries: 0 });
+  const read = async (beta: boolean) => {
+    const out: unknown[] = [];
+    for await (const m of client.beta.models.list({ limit: 1000, ...(beta ? { betas: [FALLBACK_BETA] } : {}) }, { timeout: 20_000 })) out.push(m);
+    return trimClaudeList(out);
+  };
+  // Kèm bản beta thì mỗi mô hình có thêm danh sách chuyển dự phòng; Anthropic không nhận bản beta thì lấy danh sách thường
+  let list: ClaudeModel[];
+  try { list = await read(true); } catch (e) { if (!(e instanceof Anthropic.BadRequestError)) throw e; list = await read(false); }
+  if (!list.length) throw new Error(t('No models were returned.'));
+  return list;
 }
 // Thông báo từ máy chủ GreenLight (hạn mức công ty)
 const SERVER_MSG = [
@@ -159,9 +198,8 @@ async function toAttachment(f: File): Promise<Att> {
     return { id, name, kind: 'text', data: stripImages(r.html).html };
   }
   if (['xlsx', 'xlsm', 'xls', 'xlsb', 'ods', 'csv'].includes(ext)) {
-    const XLSX = await import('xlsx');
-    const wb = XLSX.read(new Uint8Array((await readAs(f, 'buf')) as ArrayBuffer), { type: 'array' });
-    return { id, name, kind: 'text', data: wb.SheetNames.map((s) => `### ${s}\n${XLSX.utils.sheet_to_csv(wb.Sheets[s])}`).join('\n\n') };
+    const { sheetText } = await import('./sheetParse');
+    return { id, name, kind: 'text', data: await sheetText((await readAs(f, 'buf')) as ArrayBuffer, name) };
   }
   if (f.type.startsWith('text/') || ['txt', 'md', 'json', 'xml', 'html', 'htm', 'log'].includes(ext)) {
     return { id, name, kind: 'text', data: (await readAs(f, 'text')) as string };
@@ -415,6 +453,9 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
   const status = useAiStatus();
   const other = otherOf(cfg);
   const ready = other ? !!other.key && !!other.model : !!cfg.key || companyOk(status);
+  // Mô hình Claude thật sự chạy: token công ty thì theo quản trị viên (máy chủ báo trong status), khóa riêng thì theo Tùy chọn
+  const claudeModel = !cfg.key && status?.model ? status.model : cfg.model;
+  const claudeName = (!cfg.key && status?.model && status.modelName) || modelNameOf(claudeModel, claudeModels());
   // Cuộc trò chuyện với GPT / Gemini (lịch sử theo định dạng riêng của từng nhà cung cấp)
   const session = useRef<{ id: string; s: ChatSession } | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
@@ -435,6 +476,8 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   };
   const history = useRef<Msg[]>([]);
+  /** Các khối là bản chụp tài liệu lúc hỏi: câu hỏi sau có bản chụp mới nên bỏ bản cũ (aiHistory.ts) */
+  const snapshots = useRef(new WeakSet<object>());
   const allAtts = useRef(new Map<number, Att>());
   const imgMap = useRef(new Map<string, string>());
   const abort = useRef<AbortController | null>(null);
@@ -483,7 +526,7 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
     if (image) {
       try {
         const curImg = await image.getPreviewBase64();
-        parts.push({ type: 'image', media: curImg.media, data: curImg.data });
+        parts.push({ type: 'image', media: curImg.media, data: curImg.data, snapshot: true });
       } catch { /* bỏ qua nếu ảnh chưa sẵn sàng */ }
     }
     for (const a of sent) {
@@ -492,7 +535,8 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
       else if (a.kind === 'pdf') parts.push({ type: 'pdf', data: a.data, name: a.name });
       else parts.push({ type: 'text', text: `<file name="${a.name}">\n${a.data}\n</file>` });
     }
-    parts.push({ type: 'text', text: `${ctxText}\n${prompt || t('Analyze the attached file(s).')}` });
+    if (ctxText) parts.push({ type: 'text', text: ctxText, snapshot: true });
+    parts.push({ type: 'text', text: prompt || t('Analyze the attached file(s).') });
 
     const baseSystem = isSheet ? SHEET_SYSTEM : isImage ? IMAGE_SYSTEM : isSlides ? SLIDES_SYSTEM : oo ? OO_SYSTEM : SYSTEM;
     const baseTools = isSheet ? [...SHEET_TOOLS, ...SHEET_EDIT_TOOLS, ...SHEET_MORE_TOOLS] : isImage ? IMAGE_TOOLS : isSlides ? SLIDES_TOOLS : oo ? OO_TOOLS : TOOLS;
@@ -599,23 +643,32 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
     const content: Anthropic.Beta.BetaContentBlockParam[] = parts.map((p) => p.type === 'text' ? { type: 'text', text: p.text }
       : p.type === 'image' ? { type: 'image', source: { type: 'base64', media_type: p.media as 'image/png', data: p.data } }
       : { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p.data }, title: p.name });
+    parts.forEach((p, i) => { if ((p.type === 'text' || p.type === 'image') && p.snapshot) snapshots.current.add(content[i]); });
+    history.current = condenseHistory(history.current, (b) => snapshots.current.has(b));
+    const mark = history.current.length;
     history.current.push({ role: 'user', content });
 
     const client = makeClient(cfg);
+    // Token công ty: máy chủ luôn chạy mô hình quản trị viên chọn, nên gửi đúng tên đó. Khóa riêng: mô hình chọn ở Tùy chọn.
+    // Tham số theo mô hình (mức suy nghĩ, chuyển dự phòng, số token trả lời) lấy từ danh mục để mô hình nào cũng nhận.
+    const tune = modelTuning(claudeModel, claudeModels(), !cfg.key);
+    // Máy chủ GreenLight trước 1.4.45 (status chưa có modelName) chỉ nhận ba tên mô hình đời 5.5 trong yêu cầu rồi tự đổi sang mô hình
+    // quản trị viên chọn. Gặp máy chủ như vậy mà mô hình đang chọn không thuộc ba tên đó (vd. máy chủ vừa bị lùi về bản cũ) thì gửi tên cũ.
+    const model = !cfg.key && status && !status.modelName && !OLD_SERVER_MODELS.includes(claudeModel) ? 'claude-sonnet-5-5' : claudeModel;
     try {
       for (let step = 0; step < 25; step++) {
         const stream = client.beta.messages.stream({
-          model: cfg.model,
-          max_tokens: 64000,
+          model,
+          max_tokens: tune.maxTokens,
           system,
           tools,
           messages: history.current,
           cache_control: { type: 'ephemeral' },
-          output_config: { effort: 'medium' },
-          ...(cfg.model === 'claude-haiku-5-5' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
+          ...(tune.effort ? { output_config: { effort: 'medium' as const } } : {}),
+          ...(tune.fallbacks ? { betas: [FALLBACK_BETA], fallbacks: 'default' as const } : {}),
         }, { signal: ac.signal });
         let acc = '';
-        setStage(t('Waiting for {p} ({m}) to answer…', { p: 'Claude', m: AI_MODELS.find((m) => m.id === cfg.model)?.label ?? cfg.model }));
+        setStage(t('Waiting for {p} ({m}) to answer…', { p: 'Claude', m: claudeName }));
         stream.on('text', (d) => { acc += d; setLive(acc); setStage(t('{p} is writing…', { p: 'Claude' })); });
         const msg = await stream.finalMessage();
         setLive('');
@@ -640,11 +693,9 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
       setLive('');
       if (!ac.signal.aborted) setItems((x) => [...x, { role: 'error', text: errText(e) }]);
       else setItems((x) => [...x, { role: 'info', text: t('Stopped.') }]);
-      // Bỏ lượt dở dang để lần sau gửi lại hợp lệ
-      while (history.current.length && history.current[history.current.length - 1].role === 'assistant') history.current.pop();
-      const last = history.current[history.current.length - 1];
-      if (last && last.role === 'user' && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result')) history.current.pop();
-      if (history.current.length && history.current[history.current.length - 1].role === 'user') history.current.pop();
+      // Bỏ cả lượt dở dang để lần sau gửi lại hợp lệ (trước đây chỉ bỏ bước cuối: dừng ở bước thứ hai trở đi thì
+      // hội thoại còn lời gọi công cụ chưa có kết quả và mọi câu hỏi sau đều bị từ chối)
+      history.current = history.current.slice(0, mark);
     } finally { setBusy(false); setStage(''); abort.current = null; window.dispatchEvent(new Event('gl-ai-usage')); }
   };
 
@@ -658,7 +709,7 @@ export function AiPanel({ editor, sheet, page, image, slides, oo, onClose, onOpe
       <div className="ai-resize" onPointerDown={startResize} title={t('Drag to resize')} />
       <div className="ai-head">
         <span className="ai-logo">✦</span><b>{t('AI Assistant')}</b>
-        <span className="ai-model" title={other?.model}>{other ? `${providerLabel(other.provider)}${other.model ? ` · ${other.model}` : ''}` : AI_MODELS.find((m) => m.id === (!cfg.key && status?.model ? status.model : cfg.model))?.label}</span>
+        <span className="ai-model" title={other ? other.model : claudeModel}>{other ? `${providerLabel(other.provider)}${other.model ? ` · ${other.model}` : ''}` : claudeName}</span>
         {!other && !cfg.key && status && status.enabled && <span className={`ai-quota ${status.remaining <= 0 ? 'out' : ''}`} title={t('Tokens granted by the company: {g} · used: {u}', { g: status.grant.toLocaleString(), u: status.used.toLocaleString() })}>{t('{n} left', { n: fmtTok(status.remaining) })}</span>}
         <span className="spacer" />
         <button title={t('New chat')} onClick={reset} disabled={busy}>⟲</button>
@@ -727,7 +778,7 @@ function toolLabel(n: string) {
     replace_selection: '✎ Replaced the selection',
     find_and_replace: '✎ Find and replace',
     insert_attachment_image: '✎ Inserted the image',
-    format_range: '✎ Formatted cells', format_matching_cells: '✎ Formatted matching cells', edit_rows_columns: '✎ Changed rows / columns', merge_cells: '✎ Formatted cells',
+    format_range: '✎ Formatted cells', format_matching_cells: '✎ Formatted matching cells', edit_rows_columns: '✎ Changed rows / columns', copy_range: '✎ Copied cells', merge_cells: '✎ Formatted cells',
     format_text: '✎ Formatted text', format_paragraphs: '✎ Formatted paragraphs', edit_table: '✎ Edited table', format_table: '✎ Formatted table', edit_image: '✎ Changed the picture',
     set_header_footer: '✎ Changed the header/footer',
     set_page_setup: '✎ Changed the page setup',
@@ -909,6 +960,7 @@ export function AiSettings() {
   const [step, setStep] = useState('');
   const stopper = useRef<AbortController | null>(null);
   const [models, setModels] = useState<ModelInfo[]>(() => cachedModels(saved.provider));
+  const [claude, setClaude] = useState<ClaudeModel[]>(claudeModels);
   const status = useAiStatus();
   const own = getOwnUsage();
   const tab = c.provider;
@@ -945,15 +997,36 @@ export function AiSettings() {
     if (!r.ok) { setMsg({ ok: false, text: t('Not saved: this key cannot be used yet. See the steps below.') }); return; }
     done(tab === 'openai' ? { ...c, openaiModel: r.model } : { ...c, geminiModel: r.model }, t('Saved. The AI assistant now uses {p} ({m}).', { p: info.label, m: r.model }));
   };
-  /** Chỉ nạp danh sách mẫu của khóa (chưa lưu) */
+  /** Nút "Cập nhật model mới nhất": lấy danh sách mô hình hiện có của nhà cung cấp đang xem (chưa lưu gì) */
   const loadModels = async () => {
-    if (tab === 'anthropic') return;
+    if (tab === 'anthropic') {
+      setBusy(true); setMsg(null); setTest(null);
+      setStep(t('Updating the model list…'));
+      try {
+        const before = new Set(claude.map((m) => m.id));
+        const list = await listClaudeModels(c);
+        cacheClaudeModels(list); setClaude(list);
+        const added = list.filter((m) => !before.has(m.id)).map(modelLabel);
+        setMsg({ ok: true, text: `${c.key ? t('Model list updated from your Anthropic account: {n} models.', { n: list.length }) : t('Model list updated from the GreenLight server: {n} models.', { n: list.length })} ${added.length ? t('New: {list}.', { list: nameList(added) }) : t('No new models since the last update.')}` });
+      } catch (e) {
+        // Máy chủ GreenLight đời cũ chưa có danh mục
+        const why = !c.key && e instanceof Anthropic.NotFoundError ? t('This GreenLight server does not provide a model list yet. Enter your own API key to read the list from Anthropic.') : errText(e);
+        setMsg({ ok: false, text: t('The model list was not updated: {e}', { e: why }) });
+      }
+      setBusy(false); setStep('');
+      return;
+    }
     const key = tab === 'openai' ? c.openaiKey : c.geminiKey;
     if (!key) { setMsg({ ok: false, text: t('Enter the API key first.') }); return; }
     setBusy(true); setMsg(null); setTest(null);
     setStep(t('Loading the model list…'));
-    try { const l = await listModels(tab, key, undefined, 20_000); setModels(l); cacheModels(tab, l); setMsg({ ok: true, text: t('The key is valid ({n} models available).', { n: l.length }) }); }
-    catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    try {
+      // Đã có danh sách từ lần trước thì nói rõ lần này có thêm mẫu nào
+      const before = new Set(models.map((m) => m.id));
+      const l = await listModels(tab, key, undefined, 20_000); setModels(l); cacheModels(tab, l);
+      const added = l.filter((m) => !before.has(m.id)).map((m) => m.id);
+      setMsg({ ok: true, text: `${t('The key is valid ({n} models available).', { n: l.length })}${before.size ? ` ${added.length ? t('New: {list}.', { list: nameList(added) }) : t('No new models since the last update.')}` : ''}` });
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy(false); setStep('');
   };
   const dirty = JSON.stringify(c) !== JSON.stringify(saved);
@@ -983,6 +1056,7 @@ export function AiSettings() {
                 <div className="ai-tile accent"><span>{t('Remaining')}</span><b>{status.remaining.toLocaleString()}</b></div>
               </div>
               <QuotaMeter used={status.used} grant={status.grant} />
+              {status.model && !c.key && <p className="muted ai-company-model">{t('Model in use: {m} (chosen by the administrator; the model you pick below only applies to your own API key).', { m: status.modelName || modelNameOf(status.model, claude) })}</p>}
               {!!status.dailyGrant && <p className="muted">{t('{n} free tokens every day: {u} used today, renews at {h}.', { n: status.dailyGrant.toLocaleString(), u: (status.dailyUsed ?? 0).toLocaleString(), h: status.dailyResetAt ? new Date(status.dailyResetAt).toLocaleString() : '00:00' })}</p>}
               {status.blocked && <div className="status bad">{t('This computer is not allowed to use the company AI service.')}</div>}
               <div className="ai-usage-sub">{t('Tokens used per day')}</div>
@@ -999,10 +1073,11 @@ export function AiSettings() {
                 <button className="btn" onClick={() => setShow(!show)}>{show ? t('Hide') : t('Show')}</button></span>
             </label>
             <label>{t('Model')}
-              <select value={c.model} onChange={(e) => setC({ ...c, model: e.target.value as AiModel })}>
-                {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}{m.id === 'claude-opus-5-5' ? ` — ${t('best quality')}` : m.id === 'claude-haiku-5-5' ? ` — ${t('fastest, cheapest')}` : ''}</option>)}
+              <select value={c.model} onChange={(e) => setC({ ...c, model: e.target.value })}>
+                <ClaudeOptions list={claude} current={c.model} />
               </select>
             </label>
+            <button className="btn" disabled={busy} onClick={loadModels}>{t('Update to the newest models')}</button>
             <button className="btn primary" disabled={busy} onClick={save}>{busy ? t('Checking…') : t('Test & save')}</button>
           </div>
         </>
@@ -1022,7 +1097,7 @@ export function AiSettings() {
                 {modelList.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </label>
-            <button className="btn" disabled={busy} onClick={loadModels}>{t('Load model list')}</button>
+            <button className="btn" disabled={busy} onClick={loadModels}>{t('Update to the newest models')}</button>
             <button className="btn primary" disabled={busy} onClick={save}>{busy ? t('Checking…') : t('Test & save')}</button>
             {busy && <button className="btn" onClick={() => stopper.current?.abort()}>■ {t('Stop')}</button>}
           </div>
