@@ -1,6 +1,20 @@
-# GreenLight Office 1.4.47
+# GreenLight Office 1.4.48
 
-Phiên bản 1.4.47.
+Phiên bản 1.4.48.
+
+## Bản cho Linux (từ 1.4.48)
+GreenLight Office có thêm bản cài cho Linux 64-bit, cùng giao diện và lõi soạn thảo với bản Windows. Tải tại https://office.greenlight.com.vn/#download, khung **Linux**.
+- **Ubuntu, Debian, Linux Mint:** tải tệp `.deb`, bấm đúp để cài, hoặc chạy `sudo apt install ./GreenLight-Office-1.4.48-linux-x64.deb`.
+- **Fedora, RHEL, openSUSE:** tải tệp `.rpm`, chạy `sudo dnf install ./GreenLight-Office-1.4.48-linux-x64.rpm`.
+- **Bản Linux khác:** tải tệp `.AppImage`, cho phép chạy (`chmod +x`) rồi mở. Ubuntu từ 24.04 hãy dùng `.deb`.
+- **Chưa có so với bản Windows:** ký số PDF bằng USB Token (vẫn xem và kiểm tra được chữ ký), menu chuột phải GreenLight ZIP, tự cài bản mới (app báo có bản mới và mở trang tải về).
+
+## Có gì mới trong 1.4.48
+- **Bảng tính giữ đúng phông và cỡ chữ khi lưu:** ô nhập ngày, phần trăm, tô màu hoặc kẻ viền trong cột, hàng đã định dạng sẵn không còn trở về phông mặc định khi mở lại tệp. Tệp đã lưu sai bằng bản trước không tự trở lại: sao chép một ô còn đúng, chọn các ô bị sai, chuột phải > **Dán đặc biệt** > **Định dạng**, rồi lưu.
+- **Trình chiếu giữ đúng phông:** phông và cỡ chữ lấy từ chủ đề của tệp `.pptx` hiện đúng thay vì thành Arial. Sửa chữ, tìm và thay, thêm hoặc xóa đối tượng không còn làm mỗi hộp chữ chỉ còn một phông.
+- **Văn bản mở nhanh hơn khi app đang mở sẵn:** lúc rảnh, app chuẩn bị trước cả thanh công cụ và phông chữ, mở tệp thì chỉ còn đưa tài liệu vào. Đóng hết tệp Văn bản rồi mở tệp khác cũng vậy. Tệp đầu tiên mở bằng cách bấm đúp lúc app chưa chạy vẫn cần thời gian khởi động như trước.
+- **Văn bản trên trình duyệt và máy tính bảng:** gõ vào dòng trống, ô bảng trống giữ đúng phông của chỗ đó.
+- **Địa chỉ mã nguồn:** liên kết Mã nguồn trong app và bộ cài trỏ tới kho công khai mới `github.com/greenlight-vn/greenlight-office`.
 
 ## Có gì mới trong 1.4.47
 - **Trình chiếu phủ kín màn hình:** cửa sổ app đang phóng to mà bấm `F5` thì phần chiếu kín cả màn hình, không còn hở một dải ở chỗ thanh tác vụ Windows. Nút **Toàn màn hình** khi xem PDF và ảnh cũng vậy. Bấm `Esc` thì cửa sổ trở lại đúng cỡ trước đó.

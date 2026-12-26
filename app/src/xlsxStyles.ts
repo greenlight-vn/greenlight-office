@@ -766,8 +766,7 @@ class StyleTable {
     const xml = `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"`
       + `${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}`
       + (al.length ? ` applyAlignment="1"><alignment ${al.join(' ')}/></xf>` : '/>');
-    this.xfs.push(xml);
-    const id = this.xfs.length - 1;
+    const id = this.idx(this.xfs, xml);
     this.keyXf.set(key, id);
     return id;
   }
@@ -938,16 +937,42 @@ export async function patchXlsxFormat(buf: ArrayBuffer, wbData: UWorkbook): Prom
       const st = styleOf(s);
       return st ? { ...defStyle, ...st } : null;
     };
+    // Kiểu đầy đủ của ô như đang thấy trên màn hình: mặc định < cột < hàng < ô (giống Univer khi vẽ, xem IS_ROW_STYLE_PRECEDE_COLUMN_STYLE).
+    // Kiểu riêng của ô trong Univer thường chỉ có phần vừa đổi (gõ ngày: chỉ có định dạng số; tô màu: chỉ có nền), phông và căn lề vẫn
+    // lấy từ cột / hàng. Trong tệp xlsx thì kiểu của ô thay hẳn kiểu cột / hàng, nên phải ghi đủ, nếu không ô thành phông mặc định.
+    const full = (r: number, c: number, s: string | Style | null | undefined): Style | null => {
+      const parts = [styleOf(sh.columnData?.[c]?.s), styleOf(sh.rowData?.[r]?.s), styleOf(s)].filter((x): x is Style => !!x);
+      if (!parts.length) return null;
+      const out: Style = { ...defStyle };
+      for (const p of parts) for (const k of Object.keys(p)) if (p[k] !== undefined) out[k] = p[k];
+      return out;
+    };
     // --- Ô: viết lại thuộc tính s, thêm ô trống có định dạng (viền/nền) ---
+    const seen = new Map<string, number>(); // cùng kiểu cột, hàng, ô thì cùng xf (tệp lớn có hàng trăm nghìn ô)
+    const styleKey = (s: string | Style | null | undefined) => (typeof s === 'string' ? s : s ? JSON.stringify(s) : '');
+    const colKeys = new Map<number, string>();
+    for (const [c, v] of Object.entries(sh.columnData ?? {})) if (v?.s) colKeys.set(+c, styleKey(v.s));
+    const xfAt = (r: number, c: number, s: string | Style | null | undefined) => {
+      const key = `${colKeys.get(c) ?? ''}\n${styleKey(sh.rowData?.[r]?.s)}\n${styleKey(s)}`;
+      let x = seen.get(key);
+      if (x == null) seen.set(key, x = tbl.xf(full(r, c, s)));
+      return x;
+    };
     const want = new Map<string, number>(); // "r,c" -> xf
     for (const [rs, row] of Object.entries(sh.cellData ?? {})) for (const [cs, cell] of Object.entries(row ?? {})) {
-      const x = tbl.xf(merged(cell?.s));
+      if (!styleOf(cell?.s)) continue; // ô không có kiểu riêng: lấy theo hàng / cột ở dưới
+      const x = xfAt(+rs, +cs, cell!.s);
       if (x) want.set(`${rs},${cs}`, x);
     }
     const rowXf = new Map<number, number>();
     for (const [r, v] of Object.entries(sh.rowData ?? {})) { const x = tbl.xf(merged(v?.s)); if (x) rowXf.set(+r, x); }
     const colXf = new Map<number, number>();
     for (const [c, v] of Object.entries(sh.columnData ?? {})) { const x = tbl.xf(merged(v?.s)); if (x) colXf.set(+c, x); }
+    // Nơi hàng và cột có kiểu giao nhau: xlsx chỉ lấy kiểu của hàng, nên ghi hẳn ô trống khi phần của cột còn thấy được
+    for (const [r, rx] of rowXf) for (const c of colXf.keys()) {
+      const k = `${r},${c}`, x = want.has(k) ? rx : xfAt(r, c, null);
+      if (x !== rx) want.set(k, x);
+    }
     // Phông mặc định của trang (vd. Times New Roman 12) cho ô không có kiểu riêng
     const baseXf = Object.keys(defStyle).length && (defStyle.ff !== tbl.defFont.ff || defStyle.fs !== tbl.defFont.fs) ? tbl.xf(defStyle) : 0;
     const sdM = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>|<sheetData\b[^>]*\/>/.exec(xml);
@@ -962,7 +987,7 @@ export async function patchXlsxFormat(buf: ArrayBuffer, wbData: UWorkbook): Prom
           const at = cm[1].replace(/\s+s="\d+"/, '') + (x ? ` s="${x}"` : '');
           // Chữ nhiều kiểu trong ô: ghi thành chuỗi nội dòng có từng đoạn (SheetJS chỉ ghi chữ thường)
           const cd = (sh.cellData?.[r] as Record<number, { p?: UDoc; f?: string; s?: string | Style | null }> | undefined)?.[p.c];
-          const rich = cd?.p && !cd.f ? richXml(cd.p, merged(cd.s) ?? defStyle) : '';
+          const rich = cd?.p && !cd.f ? richXml(cd.p, full(r, p.c, cd.s) ?? defStyle) : '';
           if (rich) { cells.set(p.c, `<c${at.replace(/\s+t="[^"]*"/, '')} t="inlineStr"><is>${rich}</is></c>`); continue; }
           cells.set(p.c, cm[2] != null ? `<c${at}>${cm[2]}</c>` : `<c${at}/>`);
         }

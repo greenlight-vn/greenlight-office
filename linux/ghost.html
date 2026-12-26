@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+html, body { margin: 0; background: transparent; overflow: hidden; }
+div { display: inline-flex; align-items: center; gap: 7px; max-width: 256px; height: 30px; padding: 0 12px 0 10px; box-sizing: border-box; border: 1px solid #b4bfcd; border-radius: 7px; background: #fff; font: 13px system-ui, sans-serif; color: #102033; }
+b { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 3px; color: #fff; font-size: 10px; flex: none; }
+span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+<div><b></b><span></span></div>
+<script>
+function setTab(t) { const [b, s] = [document.querySelector('b'), document.querySelector('span')]; b.textContent = t.badge; b.style.background = t.color; b.style.fontSize = t.badge.length > 1 ? '6.5px' : '11px'; s.textContent = t.name; }
+</script>

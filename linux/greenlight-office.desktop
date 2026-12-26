@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=GreenLight Office
+GenericName=Office Suite
+GenericName[vi]=Bộ ứng dụng văn phòng
+Comment=Open and edit Word, Excel, PowerPoint and PDF files
+Comment[vi]=Mở và soạn tệp Word, Excel, PowerPoint, PDF
+Exec=greenlight-office %F
+Icon=greenlight-office
+Terminal=false
+StartupNotify=true
+StartupWMClass=greenlight-office
+Categories=Office;WordProcessor;Spreadsheet;Presentation;Viewer;
+Keywords=word;excel;powerpoint;pdf;docx;xlsx;pptx;office;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.wordprocessingml.template;application/vnd.ms-word.document.macroEnabled.12;application/msword;application/rtf;application/vnd.oasis.opendocument.text;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.spreadsheetml.template;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.openxmlformats-officedocument.presentationml.slideshow;application/vnd.ms-powerpoint;application/vnd.oasis.opendocument.presentation;application/pdf;

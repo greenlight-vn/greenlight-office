@@ -77,6 +77,7 @@ import { wrapAttributes, imageWrapPlugin, syncWrap, LayoutOptions, isFloat, isFr
 import { TextFrame } from './textFrame';
 import { ParaSpace, paraSpaceKey } from './paraSpace';
 import { docxToHtml, type DocDefaults } from './docxRead';
+import { ParaMark } from './paraMark';
 import { buildDocx as htmlDocToDocx } from './docxWrite';
 import { Insertion, Deletion, CommentMark, TrackChanges, FindHighlight, commentsOf, trackOf, setReviewT, setFindMarks, addComment } from './review';
 import { ReviewRibbon, CommentsPane, type ReviewCtl, type Markup } from './reviewUi';
@@ -972,7 +973,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
         }).configure({ allowBase64: true, inline: true, resize: { enabled: true, alwaysPreserveAspectRatio: true, minWidth: 16, minHeight: 16, directions: ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] } }),
         Subscript, Superscript,
         IndentTable, TableLeftEdge, TableCornerHandle, TableRowResize, PageGaps, TableRow, TableHeader, TableCell,
-        PageBreak, ParaFormat, TextFrame, ParaSpace.configure({ docAfter: () => baseRef.current.after }),
+        PageBreak, ParaFormat, ParaMark, TextFrame, ParaSpace.configure({ docAfter: () => baseRef.current.after }),
         Insertion, Deletion, CommentMark, TrackChanges, FindHighlight,
       ],
       content: '<p></p>',

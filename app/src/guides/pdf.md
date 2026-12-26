@@ -30,6 +30,7 @@ Mọi thay đổi hiện ngay trên trang, chỉ ghi vào tệp khi **Lưu** (`C
 - **Giới hạn:** không sửa được tệp có mật khẩu. Tệp đã ký số: lưu bản chỉnh sửa sẽ làm chữ ký cũ mất hiệu lực (app có cảnh báo), nên giữ bản gốc. Hộp chữ thêm vào không tự xuống dòng.
 
 ### 4. Ký số PDF bằng USB Token (trên app Desktop Windows)
+- App Linux chưa ký số được bằng USB Token, chỉ xem và kiểm tra chữ ký có sẵn trong PDF.
 - Khi mở tệp PDF đã có chữ ký số sẵn, thanh thông báo sẽ hiển thị danh sách người ký, thời gian ký, đơn vị cấp và trạng thái **hợp lệ / không hợp lệ / thay đổi sau khi ký**.
 - Để ký số mới:
   1. Bấm công cụ **Ký số** trên thanh công cụ.

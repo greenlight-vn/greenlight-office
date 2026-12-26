@@ -105,3 +105,5 @@ AI nhận cấu trúc toàn bộ bài trình chiếu trên canvas 1280×720 (`<p
 **Tệp `.ppt`, `.pps`, `.odp`:** mở ở dạng chỉ đọc (đã chuyển sang PDF). Việc chuyển chạy ngay trên máy ở chế độ Ngoại tuyến (mặc định) hoặc qua máy chủ GreenLight ở chế độ Trực tuyến (Tệp > Tùy chọn > Chuyển đổi định dạng).
 
 **Lưu ý khi chỉnh sửa file PPTX có sẵn:** Sửa chữ, màu, độ mờ, viền, hiệu ứng, chỉnh màu ảnh, cắt ảnh, vị trí, kích thước, góc xoay, màu nền trang thì GreenLight ghi thẳng vào tệp gốc (`preserveSource`), mọi phần khác của tệp giữ nguyên; nếu thêm, xóa, đổi thứ tự đối tượng hoặc trang, đổi ảnh, chuyển trang, hoạt ảnh, ghi chú, bản xuất mới sẽ dùng trình xuất PPTX chuẩn và có thể giản lược một số hiệu ứng phức tạp của PowerPoint gốc. Hiện công cụ AI chưa tự gán animation/transition mới — phần đó thao tác trực tiếp trên tab `Chuyển trang` và `Hoạt ảnh`.
+
+**Phông và cỡ chữ khi lưu:** mỗi đoạn, mỗi mẩu chữ giữ phông, cỡ, đậm, nghiêng, màu riêng, kể cả khi sửa một phần chữ hoặc thêm, xóa đối tượng. Chữ không ghi phông riêng lấy phông và cỡ của chủ đề, bố cục, trang cái trong tệp như PowerPoint. Riêng bảng chỉ giữ một phông và một cỡ cho cả bảng khi tệp phải xuất mới.

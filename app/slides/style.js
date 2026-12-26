@@ -184,3 +184,36 @@ export function setCrop(o, crop) {
   if (c.l || c.t || c.r || c.b) o.crop = c;
   else delete o.crop;
 }
+
+// ───────── Sửa chữ mà giữ định dạng từng đoạn ─────────
+/** Khớp chữ mới với các đoạn cũ (`old`: chữ của từng đoạn): đoạn không đổi ở đầu và cuối giữ nguyên, phần giữa ghép lần lượt.
+    Trả về các đoạn mới { from: đoạn cũ mà nó lấy định dạng, text, same: không đổi, fresh: đoạn chèn thêm } */
+export function matchText(old, value) {
+  const lines = value.split('\n'), head = [], tail = [];
+  let a = 0, z = old.length, i = 0, j = lines.length;
+  // Một đoạn cũ có thể chiếm nhiều dòng (ngắt dòng trong đoạn)
+  const size = (k) => old[k].split('\n').length;
+  for (; a < z && i + size(a) <= j && lines.slice(i, i + size(a)).join('\n') === old[a]; i += size(a), a++) head.push({ from: a, text: old[a], same: true });
+  for (; z > a && j - size(z - 1) >= i && lines.slice(j - size(z - 1), j).join('\n') === old[z - 1]; j -= size(z - 1), z--) tail.unshift({ from: z - 1, text: old[z - 1], same: true });
+  const mid = lines.slice(i, j);
+  if (z - a === 1 && mid.length === size(a)) return [...head, { from: a, text: mid.join('\n') }, ...tail];
+  return [...head, ...mid.map((text, k) => ({ from: Math.max(0, Math.min(a + k, z > a ? z - 1 : a - 1, old.length - 1)), text, fresh: z <= a })), ...tail];
+}
+/** Chia chữ mới của một đoạn vào các mẩu chữ cũ (`vals`): chỉ mẩu có chữ vừa sửa thay đổi, chữ gõ thêm theo định dạng của chữ đứng trước.
+    null: không chia được (chỗ ngắt dòng bị sửa) */
+export function spliceRuns(vals, text) {
+  const old = vals.join(''), max = Math.min(old.length, text.length);
+  let p = 0, s = 0, at = 0, put = false;
+  while (p < max && old[p] === text[p]) p++;
+  while (s < max - p && old[old.length - 1 - s] === text[text.length - 1 - s]) s++;
+  const end = old.length - s, add = text.slice(p, text.length - s), spot = end > p ? p : Math.max(0, p - 1);
+  const out = vals.map((v) => {
+    const b = at + v.length, here = !put && spot >= at && spot < b;
+    const r = v.slice(0, Math.max(0, p - at)) + (here ? add : '') + v.slice(Math.min(v.length, Math.max(0, end - at)));
+    if (here) put = true;
+    at = b;
+    return r;
+  });
+  if (out.join('') !== text || out.some((v, i) => (vals[i] === '\n' ? v && v !== '\n' : v.includes('\n')))) return null;
+  return out;
+}

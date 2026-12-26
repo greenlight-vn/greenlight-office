@@ -4,6 +4,7 @@ import { anchorXml, distOf, type Wrap } from './imgWrap';
 import JSZip from 'jszip';
 import type { JSONContent } from '@tiptap/react';
 import { lineFactor, type DocDefaults } from './docxRead';
+import { parseParaMark } from './paraMark';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
@@ -219,6 +220,12 @@ export async function buildDocx(json: JSONContent, base: DocDefaults, contentPx:
     // Cấp đề cương (đoạn được đánh dấu làm mục trong Ngăn Dẫn hướng)
     const ol = Number(a.outline) || 0;
     if (ol && n.type === 'paragraph') pPr.push(`<w:outlineLvl w:val="${Math.min(9, ol) - 1}"/>`);
+    // Đoạn trống: ghi lại định dạng của dấu đoạn như tệp gốc
+    const mk = n.content?.length ? null : parseParaMark(a.paraMark);
+    if (mk) {
+      const f = mk.font ? esc(mk.font) : '', c = hex(mk.color), sz = Math.round((mk.size ?? 0) * 2);
+      pPr.push(`<w:rPr>${f ? `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}" w:eastAsia="${f}"/>` : ''}${mk.b ? '<w:b/><w:bCs/>' : ''}${mk.i ? '<w:i/><w:iCs/>' : ''}${c ? `<w:color w:val="${c}"/>` : ''}${sz ? `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>` : ''}${mk.u ? '<w:u w:val="single"/>' : ''}</w:rPr>`);
+    }
     const pre = pendingFrames; pendingFrames = '';
     const body = pre + (ctx.mono ? runs((n.content ?? []).map((c) => ({ ...c, marks: [...(c.marks ?? []), { type: 'textStyle', attrs: { fontFamily: 'Courier New' } }] }))) : runs(n.content));
     return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${body}</w:p>`;

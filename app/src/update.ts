@@ -18,8 +18,10 @@ const shellMatch = navigator.userAgent.match(/GreenLightOffice\/(\d+\.\d+\.\d+)/
 /** Phiên bản vỏ máy tính (null nếu đang chạy trên trình duyệt/điện thoại). */
 export const SHELL_VERSION = shellMatch?.[1] ?? null;
 export const IS_DESKTOP = !!SHELL_VERSION;
+/** App máy tính chạy trên Linux (linux/main.mjs). Vỏ Windows không đặt biến này. */
+export const IS_LINUX = IS_DESKTOP && (window as unknown as { __GL_OS__?: string }).__GL_OS__ === 'linux';
 export const HAS_CUSTOM_FRAME = Boolean((window as unknown as { __GL_CUSTOM_FRAME__?: boolean }).__GL_CUSTOM_FRAME__);
-export const PLATFORM = IS_DESKTOP ? 'Windows app' : MOBILE ? (MOBILE.os === 'ios' ? 'iOS app' : 'Android app') : /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'Mobile web' : 'Web';
+export const PLATFORM = IS_LINUX ? 'Linux app' : IS_DESKTOP ? 'Windows app' : MOBILE ? (MOBILE.os === 'ios' ? 'iOS app' : 'Android app') : /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'Mobile web' : 'Web';
 /** Phiên bản hiển thị cho người dùng */
 export const CURRENT_VERSION = SHELL_VERSION && cmpVer(SHELL_VERSION, WEB_VERSION) > 0 ? SHELL_VERSION : WEB_VERSION;
 
@@ -50,33 +52,28 @@ export interface Release {
   channel?: UpdateChannel;
   package: { size: number; sha256: string; url: string; version?: string } | null;
 }
-/** Cách cập nhật: install = tải và cài gói mới cho app máy tính; reload = chỉ cần tải lại giao diện. */
-export type UpdateKind = 'install' | 'reload';
-
 export async function fetchLatest(timeoutMs = 8000): Promise<Release | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const r = await fetch(`${getServer()}/api/update/latest${getChannel() === 'beta' ? '?channel=beta' : ''}`, { cache: 'no-store', signal: ctl.signal });
+    // Bộ cài trong danh sách phát hành của máy chủ là của Windows. Bản Linux có tệp riêng trên trang web (app/scripts/site.mjs sinh ra),
+    // không có kênh thử nghiệm.
+    const url = IS_LINUX ? '/site/linux.json' : `/api/update/latest${getChannel() === 'beta' ? '?channel=beta' : ''}`;
+    const r = await fetch(getServer() + url, { cache: 'no-store', signal: ctl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     return j?.version ? j : null;
   } finally { clearTimeout(timer); }
 }
 
-/** Bản phát hành này có cần cập nhật không, và cập nhật kiểu nào. */
-export function updateKind(rel: Release | null): UpdateKind | null {
-  if (!rel) return null;
-  // App di động: lõi web đóng gói sẵn trong app, cập nhật qua CH Play / App Store, không tải lại từ máy chủ
-  if (MOBILE) return null;
-  // App máy tính có giao diện cài sẵn: chỉ cập nhật khi có gói cài đặt mới hơn bản đang chạy
-  if (IS_DESKTOP) return rel.package && cmpVer(rel.package.version ?? rel.version, SHELL_VERSION!) > 0 ? 'install' : null;
-  if (cmpVer(rel.version, WEB_VERSION) > 0) return 'reload';
-  return null;
-}
+/**
+ * App Windows có gói cài đặt mới hơn bản đang chạy. Nơi khác luôn là false: bản web chạy đúng bản đặt trên máy chủ
+ * (tải lại trang cũng không lên bản khác), app di động cập nhật qua CH Play / App Store.
+ */
+export const hasUpdate = (rel: Release | null) => IS_DESKTOP && !!rel?.package && cmpVer(rel.package.version ?? rel.version, SHELL_VERSION!) > 0;
 
 /** App Windows đang chạy bản cao hơn bản ổn định có bộ cài (vừa rời kênh thử nghiệm, hoặc bản thử nghiệm bị ngừng phát): có thể cài lại bản ổn định. */
-export const canGoBack = (rel: Release | null) => IS_DESKTOP && !!rel?.package && rel.channel !== 'beta' && cmpVer(rel.package.version ?? rel.version, SHELL_VERSION!) < 0;
+export const canGoBack = (rel: Release | null) => IS_DESKTOP && !!rel?.package && rel.channel !== 'beta' && cmpVer(rel.package.version ?? rel.version, SHELL_VERSION!) < 0 && !IS_LINUX;
 
 /* ---------- Cầu nối với vỏ máy tính ---------- */
 type Webview = { postMessage(m: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void; removeEventListener(t: 'message', f: (e: { data: unknown }) => void): void };

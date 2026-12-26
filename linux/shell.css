@@ -1,0 +1,5 @@
+/* Chỉ dùng trong vỏ Linux: kéo cửa sổ bằng thanh tiêu đề của app do hệ thống lo (chạy đúng trên cả X11 và Wayland) */
+.titlebar { -webkit-app-region: drag; }
+.titlebar :is(button, a, input, select, .doc-tab, .lang-switch, .upd-bell, .theme-menu, .win-ctrls) { -webkit-app-region: no-drag; }
+/* Vùng kéo tính theo vị trí chứ không theo lớp phủ: đang toàn màn hình (Trình chiếu) hay có hộp thoại thì tắt đi */
+html:has(:fullscreen) .titlebar, .app:has(.upd-backdrop) .titlebar { -webkit-app-region: no-drag; }

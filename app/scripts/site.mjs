@@ -1,7 +1,7 @@
 // Sinh trang giới thiệu / tải về / điều khoản / quyền riêng tư / hỗ trợ (tiếng Việt + tiếng Anh)
 // vào app/public/site/. Chạy tự động trong `npm run build`; sửa nội dung ở tệp này rồi build lại.
 // Đường dẫn công khai do server/nginx.conf ánh xạ: /, /privacy, /terms, /support và /en/...
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /* ---------- Thông tin dùng chung: đổi ở đây ---------- */
@@ -12,11 +12,22 @@ const CONTACT_EMAIL = 'greenlight.com.vn@gmail.com';
 /** Địa chỉ kho mã nguồn công khai. Để trống khi kho chưa mở: trang sẽ ghi "cung cấp theo yêu cầu". */
 const SOURCE_URL = 'https://github.com/greenlight-vn/greenlight-office';
 /** Liên kết chợ ứng dụng; để trống khi chưa phát hành (trang hiện "Sắp ra mắt"). */
-const APP_STORE_URL = '';
+const APP_STORE_URL = 'https://apps.apple.com/us/app/greenlight-office/id6849442525';
 const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=vn.com.greenlight.office';
+const APPLE_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1.01 2.96 1.07.08 2.16-.54 2.83-1.33"/></svg>';
 /** Ngày hiệu lực của Điều khoản và Chính sách quyền riêng tư: đổi mỗi khi sửa nội dung hai trang đó. */
-const EFFECTIVE = { vi: '16/12/2026', en: '16 December 2026' };
+const EFFECTIVE = { vi: '26/12/2026', en: '26 December 2026' };
 const DOWNLOAD = '/api/download'; // đếm lượt tải rồi chuyển tới bộ cài mới nhất
+
+/** Bản Linux: tên, cỡ và SHA-256 do linux/build.mjs ghi vào linux/release.json; tệp đặt ở mục phát hành của kho công khai trên GitHub */
+const LINUX_FILE = new URL('../../linux/release.json', import.meta.url);
+const LINUX = existsSync(LINUX_FILE) ? JSON.parse(readFileSync(LINUX_FILE, 'utf8')) : null;
+const LINUX_RELEASE = LINUX && `${SOURCE_URL}/releases/tag/v${LINUX.version}`;
+const linuxUrl = (kind) => `${SOURCE_URL}/releases/download/v${LINUX.version}/${LINUX.files[kind].name}`;
+const mb = (n) => `${Math.round(n / 1048576)} MB`;
+
+/** Gắn vào địa chỉ site.css, site.js để trình duyệt và Cloudflare không giữ tệp cũ khi trang đổi */
+const V = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const out = fileURLToPath(new URL('../public/site/', import.meta.url));
 const L = (lang, vi, en) => (lang === 'vi' ? vi : en);
@@ -65,7 +76,7 @@ function page(lang, name, title, desc, body) {
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://office.greenlight.com.vn/site/og-image.jpg">
-<link rel="stylesheet" href="/site/site.css">
+<link rel="stylesheet" href="/site/site.css?v=${V}">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -91,10 +102,29 @@ ${body}
 <p>${L(lang, 'Microsoft, Word, Excel, PowerPoint và Office là nhãn hiệu của Microsoft Corporation. GreenLight Office là sản phẩm độc lập, không thuộc và không được Microsoft bảo trợ.', 'Microsoft, Word, Excel, PowerPoint and Office are trademarks of Microsoft Corporation. GreenLight Office is an independent product, not affiliated with or endorsed by Microsoft.')}</p>
 <p>${L(lang, 'Trình soạn Văn bản và bộ chuyển đổi dựa trên ONLYOFFICE Docs do Ascensio System SIA phát triển, được GreenLight sửa đổi năm 2026.', 'The document editor and the file converter are based on ONLYOFFICE Docs, originally developed by Ascensio System SIA and modified by GreenLight in 2026.')} ONLYOFFICE is a trademark of Ascensio System SIA. ${L(lang, 'GreenLight Office không phải phần mềm ONLYOFFICE gốc, không thuộc và không được Ascensio System SIA bảo trợ.', 'GreenLight Office is not the original ONLYOFFICE software and is not affiliated with or endorsed by Ascensio System SIA.')}</p>
 </div></footer>
-<script src="/site/site.js" defer></script>
+<script src="/site/site.js?v=${V}" defer></script>
 </body>
 </html>
 `;
+}
+
+/* ---------- Khung tải bản Linux ---------- */
+function linuxBox(t) {
+  const kinds = [
+    ['deb', '.deb', 'Ubuntu, Debian, Linux Mint', `sudo apt install ./${LINUX.files.deb.name}`],
+    ['rpm', '.rpm', 'Fedora, RHEL, openSUSE', `sudo dnf install ./${LINUX.files.rpm.name}`],
+    ['appimage', 'AppImage', t('Các bản Linux khác, chạy không cần cài', 'Other distributions, runs without installing'), `chmod +x ${LINUX.files.appimage.name}`],
+  ];
+  return `<div class="dl-box featured linux" id="linux">
+<div class="dl-head"><h3>Linux</h3><span class="live-pill">${t('Mới · Bản đầy đủ · 64-bit', 'New · Full Suite · 64-bit')}</span></div>
+<p>${t('Cùng giao diện và lõi soạn thảo với bản Windows: Văn bản, Bảng tính, Trình chiếu, PDF, tệp nén, in ấn và Trợ lý AI, làm việc ngay trên máy.', 'The same interface and editors as on Windows: documents, spreadsheets, presentations, PDF, archives, printing and the AI Assistant, all on your computer.')}</p>
+<div class="lx">
+${kinds.map(([k, label, who, cmd]) => `<div><a class="btn" href="${linuxUrl(k)}">⬇ ${t('Tải', 'Download')} ${label}</a><p><b>${who}</b> · ${mb(LINUX.files[k].size)}</p><code>${cmd}</code></div>`).join('\n')}
+</div>
+<p class="meta">${t('Phiên bản', 'Version')} ${LINUX.version} · <a href="${LINUX_RELEASE}" target="_blank" rel="noopener">${t('Trang phát hành và mã nguồn trên GitHub', 'Release page and source code on GitHub')}</a></p>
+<p class="req">${t('Yêu cầu: Linux x64 có giao diện đồ họa, Ubuntu 22.04 / Debian 12 trở lên hoặc tương đương. Ubuntu từ 24.04 hãy dùng tệp .deb. Chưa có ký số PDF bằng USB token và tự cài bản mới (app báo khi có bản mới).', 'Requires desktop Linux on x64, Ubuntu 22.04 / Debian 12 or later, or equivalent. On Ubuntu 24.04 and later use the .deb package. Not available yet: PDF signing with a USB token and automatic installation of updates (the app tells you when there is a new version).')}</p>
+<details><summary>SHA-256</summary>${kinds.map(([k]) => `<p class="sha">${LINUX.files[k].name}<br>${LINUX.files[k].sha256}</p>`).join('')}</details>
+</div>`;
 }
 
 /* ---------- Trang chủ: giới thiệu + tải về ---------- */
@@ -103,35 +133,36 @@ function home(lang) {
   const apps = [
     ['#2b5fb4', 'W', t('Văn bản', 'Documents'), t('Soạn và sửa tệp Word: kiểu chữ, bảng, hình ảnh, đầu trang chân trang, mục lục, theo dõi thay đổi.', 'Write and edit Word files: styles, tables, pictures, headers and footers, table of contents, tracked changes.')],
     ['#1f7a3f', 'E', t('Bảng tính', 'Spreadsheets'), t('Công thức, bộ lọc và sắp xếp, định dạng có điều kiện, biểu đồ, thiết lập trang in.', 'Formulas, filter and sort, conditional formatting, charts, page setup for printing.')],
-    ['#c8501e', 'P', t('Trình chiếu', 'Presentations'), t('Tạo slide với chủ đề, hình dạng, bảng, biểu đồ, chuyển trang, hoạt ảnh và chế độ diễn giả.', 'Build slides with themes, shapes, tables, charts, transitions, animations and presenter view.')],
+    ['#c8501e', 'P', t('Trình chiếu', 'Presentations'), t('Tạo slide với chủ đề, hình dạng, bảng, biểu đồ, chuyển trang, hoạt ảnh, chỉnh màu ảnh, chiếu toàn màn hình và chế độ diễn giả.', 'Build slides with themes, shapes, tables, charts, transitions, animations, picture recolouring, full-screen shows and presenter view.')],
     ['#b3261e', 'PDF', 'PDF', t('Xem, ghi chú, ghép tách trang, xuất tài liệu ra PDF và ký số PDF bằng USB token.', 'View, annotate, merge and split pages, export documents to PDF, and sign PDFs with a USB token.')],
     ['#6b4fbb', 'AI', t('Trợ lý AI', 'AI Assistant'), t('Tùy chọn: nhờ AI viết, tóm tắt, lập công thức hoặc dựng slide. Ứng dụng vẫn dùng đầy đủ khi không bật AI.', 'Optional: ask the AI to write, summarise, build formulas or draft slides. The app is fully usable without it.')],
     ['#5b6b61', 'ZIP', t('Ảnh và tệp nén', 'Images and archives'), t('Xem và sửa nhanh ảnh, mở tệp ZIP và RAR ngay trong ứng dụng.', 'View and quickly edit images, and open ZIP and RAR archives inside the app.')],
   ];
   const soonStores = [
-    ['iPhone / iPad (iOS & iPadOS)', APP_STORE_URL, 'App Store', t('Ứng dụng xem và sửa tài liệu cho iPhone, iPad — đang hoàn thiện để lên App Store.', 'Document viewer and editor for iPhone and iPad — being finalised for the App Store.')],
     ['MacBook (macOS)', '', 'Mac App Store', t('Phiên bản dành riêng cho máy Mac (Apple Silicon & Intel) đang được chuẩn bị.', 'Native macOS edition for Mac computers is currently in preparation.')],
   ];
   return page(lang, 'index',
     t('GreenLight Office: bộ ứng dụng văn phòng miễn phí, mã nguồn mở', 'GreenLight Office: free, open-source office suite'),
-    t('Tải GreenLight Office miễn phí cho Windows và Android. Mở, soạn và lưu Word, Excel, PowerPoint, PDF, ZIP/RAR trong một ứng dụng, làm việc ngay trên máy, không cần tài khoản.', 'Download GreenLight Office free for Windows and Android. Open, edit and save Word, Excel, PowerPoint, PDF, ZIP/RAR files in one app, on your own device, with no account.'),
+    t('Tải GreenLight Office miễn phí cho Windows, Linux, Android và iOS (iPhone, iPad). Mở, soạn và lưu Word, Excel, PowerPoint, PDF, ZIP/RAR trong một ứng dụng, làm việc ngay trên máy, không cần tài khoản.', 'Download GreenLight Office free for Windows, Linux, Android and iOS (iPhone, iPad). Open, edit and save Word, Excel, PowerPoint, PDF, ZIP/RAR files in one app, on your own device, with no account.'),
     `<section class="hero"><div class="wrap">
 <ul class="badges"><li>${t('Miễn phí cho mọi người', 'Free for everyone')}</li><li>${t('Mã nguồn mở AGPL v3', 'Open source, AGPL v3')}</li><li>${t('Không cần tài khoản', 'No account needed')}</li></ul>
 <h1>${t('Word, Excel, PowerPoint và PDF<br>trong một ứng dụng', 'Word, Excel, PowerPoint and PDF<br>in one app')}</h1>
-<p class="lead">${t('GreenLight Office là bộ ứng dụng văn phòng miễn phí cho cá nhân và doanh nghiệp trên Windows, Android và Web. Tệp được mở, sửa và lưu ngay trên thiết bị của bạn, kể cả khi không có mạng.', 'GreenLight Office is a free office suite for personal and business use across Windows, Android and the Web. Your files open, edit and save locally on your own device, even offline.')}</p>
+<p class="lead">${t('GreenLight Office là bộ ứng dụng văn phòng miễn phí cho cá nhân và doanh nghiệp trên Windows, Linux, Android, iOS và Web. Tệp được mở, sửa và lưu ngay trên thiết bị của bạn, kể cả khi không có mạng.', 'GreenLight Office is a free office suite for personal and business use across Windows, Linux, Android, iOS and the Web. Your files open, edit and save locally on your own device, even offline.')}</p>
 <div class="cta">
 <a class="btn" href="${DOWNLOAD}">⬇ ${t('Tải cho Windows', 'Download for Windows')}</a>
-<a class="btn play" href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">▶ ${t('Tải trên Google Play', 'Get it on Google Play')}</a>
+${LINUX ? `<a class="btn" href="#linux">⬇ ${t('Tải cho Linux', 'Download for Linux')}</a>
+` : ''}<a class="btn play" href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">▶ ${t('Tải trên Google Play', 'Get it on Google Play')}</a>
+<a class="btn apple" href="${APP_STORE_URL}" target="_blank" rel="noopener">${APPLE_ICON} ${t('Tải trên App Store', 'Download on App Store')}</a>
 <a class="btn ghost" href="/app">${t('Mở bản Web', 'Launch Web App')}</a>
 </div>
-<p class="meta js-meta" id="dl-meta">Windows 10/11 (64-bit) · Android 8.0+</p>
-<p class="meta" id="dl-mobile" hidden>${t('Bạn đang dùng điện thoại: có thể tải ngay bản Android trên Google Play hoặc mở trực tiếp bản Web; bản iOS/MacBook đang hoàn thiện.', 'You are on a mobile device: install the Android app from Google Play or try the Web app; iOS and macOS builds are coming soon.')}</p>
+<p class="meta js-meta" id="dl-meta">Windows 10/11 (64-bit) · Linux x64 · Android 8.0+ · iOS / iPadOS</p>
+<p class="meta" id="dl-mobile" hidden>${t('Bạn đang dùng điện thoại: có thể tải ngay trên Google Play (Android), App Store (iPhone/iPad) hoặc mở trực tiếp bản Web; bản macOS đang hoàn thiện.', 'You are on a mobile device: install from Google Play (Android), the App Store (iPhone/iPad) or launch the Web app; macOS is coming soon.')}</p>
 <div class="shot hero-shot"><img src="/site/shot-chart.webp" width="1600" height="689" alt="${t('Bảng tính GreenLight Office với bảng dữ liệu và biểu đồ cột', 'GreenLight Office spreadsheet with a data table and a column chart')}"></div>
 </div></section>
 
 <section class="block soft" id="features"><div class="wrap">
 <h2>${t('Một ứng dụng cho mọi loại tệp văn phòng', 'One app for every office file')}</h2>
-<p class="sub">${t('Mỗi tệp mở trong một thẻ riêng, giao diện tiếng Việt và tiếng Anh, có chế độ sáng/tối đồng bộ.', 'Each file opens in its own tab, with Vietnamese and English interfaces and automatic dark mode.')}</p>
+<p class="sub">${t('Mỗi tệp mở trong một thẻ riêng, trên máy tính kéo thẻ ra ngoài là thành cửa sổ mới. Giao diện tiếng Việt và tiếng Anh, có chế độ sáng/tối đồng bộ.', 'Each file opens in its own tab; on a computer, drag a tab out to get a new window. Vietnamese and English interfaces, automatic dark mode.')}</p>
 <div class="grid grid-3">
 ${apps.map(([c, i, h, p]) => `<div class="card"><div class="ic" style="background:${c};font-size:${i.length > 1 ? 12 : 18}px">${i}</div><h3>${h}</h3><p>${p}</p></div>`).join('\n')}
 </div>
@@ -139,7 +170,7 @@ ${apps.map(([c, i, h, p]) => `<div class="card"><div class="ic" style="backgroun
 
 <section class="block" id="devices"><div class="wrap">
 <h2>${t('Đồng bộ trên máy tính và di động', 'Built for desktop, tablet and phone')}</h2>
-<p class="sub">${t('Làm việc đầy đủ trên Windows và Android (điện thoại, máy tính bảng, màn hình gập). Phiên bản cho iPhone, iPad và MacBook sẽ ra mắt trong thời gian tới.', 'Full productivity on Windows and Android phones, tablets and foldables. Editions for iPhone, iPad and MacBook are on the way.')}</p>
+<p class="sub">${t('Làm việc đầy đủ trên Windows, Linux, Android và iOS (điện thoại, máy tính bảng, màn hình gập). Phiên bản dành cho MacBook (macOS) sẽ ra mắt trong thời gian tới.', 'Full productivity on Windows, Linux, Android and iOS (phones, tablets and foldables). The edition for MacBook (macOS) is on the way.')}</p>
 <div class="showcase">
 <div class="dev-card dev-tablet">
 <div class="dev-top"><span class="dev-badge">${t('Máy tính bảng & Màn hình gập', 'Tablet & Foldable')}</span><span class="dev-note">${t('Hỗ trợ bàn phím rời & bút cảm ứng', 'External keyboard & stylus ready')}</span></div>
@@ -151,7 +182,7 @@ ${apps.map(([c, i, h, p]) => `<div class="card"><div class="ic" style="backgroun
 </ul>
 </div>
 <div class="dev-card dev-phone">
-<div class="dev-top"><span class="dev-badge">${t('Điện thoại Android', 'Android Phone')}</span></div>
+<div class="dev-top"><span class="dev-badge">${t('Điện thoại', 'Smartphone')}</span></div>
 <div class="dev-frame phone-frame"><img src="/site/shot-android-phone.png" loading="lazy" alt="${t('Trang chủ GreenLight Office trên điện thoại Android', 'GreenLight Office home screen on Android phone')}"></div>
 <ul class="ticks compact">
 <li>${t('Mở nhanh từ Zalo, Gmail, Tệp', 'Open straight from messaging & Files')}</li>
@@ -201,6 +232,8 @@ ${apps.map(([c, i, h, p]) => `<div class="card"><div class="ic" style="backgroun
 <p class="sha" id="dl-sha" hidden></p>
 <p class="req">${t('Yêu cầu: Windows 10/11 (64-bit) và Microsoft Edge WebView2 Runtime (có sẵn trên Windows 11).', 'Requires Windows 10/11 (64-bit) and Microsoft Edge WebView2 Runtime (built into Windows 11).')}</p>
 <div id="dl-notes" hidden><h3 style="font-size:15px;margin-top:16px">${t('Có gì mới trong bản', "What's new in")} <span id="dl-notes-ver"></span></h3><ul class="notes" id="dl-notes-list"></ul></div>
+<div id="dl-beta" class="beta" hidden><h3>${t('Đang thử nghiệm: bản', 'In beta: version')} <span id="dl-beta-ver"></span></h3><ul class="notes" id="dl-beta-list"></ul>
+<p class="req">${t('Muốn dùng sớm: cài bản ổn định ở trên, rồi vào <b>Tệp &gt; Tùy chọn &gt; Kênh cập nhật</b> và bật <b>Nhận bản thử nghiệm</b>.', 'To try it early: install the stable version above, then open <b>File &gt; Options &gt; Update channel</b> and turn on <b>Receive beta versions</b>.')}</p></div>
 </div>
 <div class="dl-box featured">
 <div class="dl-head"><h3>Android</h3><span class="live-pill">${t('Google Play · Mới nhất', 'Google Play · Live')}</span></div>
@@ -208,7 +241,14 @@ ${apps.map(([c, i, h, p]) => `<div class="card"><div class="ic" style="backgroun
 <p><a class="btn play" href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">▶ ${t('Tải trên Google Play', 'Get it on Google Play')}</a></p>
 <p class="meta">${t('Android 8.0 trở lên · Tối ưu 64-bit gọn nhẹ (~25 MB)', 'Android 8.0+ · Compact 64-bit app (~25 MB)')}</p>
 </div>
+<div class="dl-box featured">
+<div class="dl-head"><h3>iPhone / iPad</h3><span class="live-pill">${t('App Store · Mới nhất', 'App Store · Live')}</span></div>
+<p>${t('Xem, chỉnh sửa nhanh Word, Excel, PowerPoint, PDF, ZIP/RAR; quét giấy tờ PDF và mã QR ngoại tuyến trên iPhone và iPad.', 'View & quick-edit Word, Excel, PowerPoint, PDF, ZIP/RAR, scan documents to PDF and scan QR codes offline on iPhone and iPad.')}</p>
+<p><a class="btn apple" href="${APP_STORE_URL}" target="_blank" rel="noopener">${APPLE_ICON} ${t('Tải trên App Store', 'Download on App Store')}</a></p>
+<p class="meta">${t('iOS & iPadOS · Miễn phí trên App Store', 'iOS & iPadOS · Free on the App Store')}</p>
 </div>
+</div>
+${LINUX ? linuxBox(t) : ''}
 <div class="dl-grid-soon">
 ${soonStores.map(([dev, link, store, descText]) => `<div class="dl-box"><h3>${dev}<span class="soon">${t('Đang chuẩn bị · Sắp ra mắt', 'In preparation · Soon')}</span></h3>
 <p>${descText}</p>
@@ -247,7 +287,7 @@ function terms(lang) {
     `<article class="doc">
 <h1>${t('Điều khoản sử dụng', 'Terms of use')}</h1>
 <p class="date">${t('Có hiệu lực từ', 'Effective')} ${EFFECTIVE[lang]} · ${COMPANY}</p>
-<p>${t('Các điều khoản này áp dụng cho ứng dụng GreenLight Office trên Windows, ứng dụng di động GreenLight Office và trang office.greenlight.com.vn.', 'These terms apply to the GreenLight Office app for Windows, the GreenLight Office mobile apps and the website office.greenlight.com.vn.')}</p>
+<p>${t('Các điều khoản này áp dụng cho ứng dụng GreenLight Office trên Windows và Linux, ứng dụng di động GreenLight Office và trang office.greenlight.com.vn.', 'These terms apply to the GreenLight Office app for Windows and Linux, the GreenLight Office mobile apps and the website office.greenlight.com.vn.')}</p>
 <p class="note">${t('Đây là bản tóm tắt dễ đọc. Văn bản có giá trị ràng buộc đối với phần mềm là <a href="/LICENSE.txt">giấy phép GNU AGPL v3</a>.', 'This is a readable summary. The binding text for the software is the <a href="/LICENSE.txt">GNU AGPL v3 license</a>.')}</p>
 ${items.map(([h, p], i) => `<h2>${i + 1}. ${h}</h2>\n<p>${p}</p>`).join('\n')}
 </article>`);
@@ -261,7 +301,7 @@ function privacy(lang) {
     `<article class="doc">
 <h1>${t('Chính sách quyền riêng tư', 'Privacy policy')}</h1>
 <p class="date">${t('Có hiệu lực từ', 'Effective')} ${EFFECTIVE[lang]} · ${COMPANY}</p>
-<p>${t(`Chính sách này áp dụng cho ứng dụng GreenLight Office trên Windows, ứng dụng di động GreenLight Office (iOS, Android) và trang office.greenlight.com.vn, do ${COMPANY} ("GreenLight", "chúng tôi") phát hành.`, `This policy covers the GreenLight Office app for Windows, the GreenLight Office mobile apps (iOS, Android) and the website office.greenlight.com.vn, published by ${COMPANY} ("GreenLight", "we").`)}</p>
+<p>${t(`Chính sách này áp dụng cho ứng dụng GreenLight Office trên Windows và Linux, ứng dụng di động GreenLight Office (iOS, Android) và trang office.greenlight.com.vn, do ${COMPANY} ("GreenLight", "chúng tôi") phát hành.`, `This policy covers the GreenLight Office app for Windows and Linux, the GreenLight Office mobile apps (iOS, Android) and the website office.greenlight.com.vn, published by ${COMPANY} ("GreenLight", "we").`)}</p>
 <div class="note"><b>${t('Tóm tắt', 'In short')}:</b> ${t('không cần tài khoản, không quảng cáo, không theo dõi bạn qua các ứng dụng hay trang web khác, không bán dữ liệu. Tệp của bạn được xử lý trên thiết bị của bạn.', 'no account, no ads, no tracking across other apps or websites, no selling of data. Your files are processed on your device.')}</div>
 
 <h2>1. ${t('Tệp và nội dung của bạn', 'Your files and content')}</h2>
@@ -275,8 +315,8 @@ function privacy(lang) {
 <h2>2. ${t('Dữ liệu ứng dụng tự gửi', 'Data the app sends by itself')}</h2>
 <table class="fmt">
 <tr><th>${t('Dữ liệu', 'Data')}</th><th>${t('Mục đích', 'Purpose')}</th></tr>
-<tr><td>${t('Kiểm tra cập nhật', 'Update check')}</td><td>${t('Ứng dụng hỏi máy chủ GreenLight về phiên bản mới nhất và tải bộ cài khi có bản mới.', 'The app asks the GreenLight server for the latest version and downloads the installer when there is one.')}</td></tr>
-<tr><td>${t('Tín hiệu sử dụng ẩn danh', 'Anonymous usage ping')}</td><td>${t('Khi khởi động và khi mở tệp, ứng dụng gửi: một mã thiết bị ngẫu nhiên do ứng dụng tự tạo, phiên bản ứng dụng, nền tảng (Windows, web, di động) và loại tệp (ví dụ docx, xlsx, pdf). Không có tên, tên máy, tên tệp, nội dung tệp hay địa chỉ IP được lưu. Dùng để đếm số máy đang dùng và biết loại tệp nào phổ biến.', 'On start and when a file is opened, the app sends: a random device code generated by the app, the app version, the platform (Windows, web, mobile) and the file type (for example docx, xlsx, pdf). No name, computer name, file name, file content or IP address is stored. It is used to count active devices and see which file types are common.')}</td></tr>
+<tr><td>${t('Kiểm tra cập nhật', 'Update check')}</td><td>${t('Ứng dụng hỏi máy chủ GreenLight về phiên bản mới nhất và tải bộ cài khi có bản mới (bản Linux chỉ báo và mở trang tải về).', 'The app asks the GreenLight server for the latest version and downloads the installer when there is one (the Linux app only tells you and opens the download page).')}</td></tr>
+<tr><td>${t('Tín hiệu sử dụng ẩn danh', 'Anonymous usage ping')}</td><td>${t('Khi khởi động và khi mở tệp, ứng dụng gửi: một mã thiết bị ngẫu nhiên do ứng dụng tự tạo, phiên bản ứng dụng, nền tảng (Windows, Linux, web, di động) và loại tệp (ví dụ docx, xlsx, pdf). Không có tên, tên máy, tên tệp, nội dung tệp hay địa chỉ IP được lưu. Dùng để đếm số máy đang dùng và biết loại tệp nào phổ biến.', 'On start and when a file is opened, the app sends: a random device code generated by the app, the app version, the platform (Windows, Linux, web, mobile) and the file type (for example docx, xlsx, pdf). No name, computer name, file name, file content or IP address is stored. It is used to count active devices and see which file types are common.')}</td></tr>
 <tr><td>${t('Thời tiết ở Trang chủ', 'Weather on the Home page')}</td><td>${t('Ứng dụng lấy dự báo thời tiết từ Open-Meteo (open-meteo.com) theo tọa độ của thành phố bạn tự chọn (mặc định Hà Nội). Khi bạn tìm thành phố, chữ bạn gõ được gửi tới Open-Meteo để tìm. Ứng dụng không dò vị trí của thiết bị. Như mọi trang web, Open-Meteo nhận địa chỉ IP của kết nối. Có thể tắt khung thời tiết trong menu chọn thành phố; khi tắt, không yêu cầu nào được gửi.', 'The app gets the forecast from Open-Meteo (open-meteo.com) for the coordinates of the city you choose (Hanoi by default). When you search for a city, the text you type is sent to Open-Meteo. The app does not detect the device location. Like any website, Open-Meteo receives the IP address of the connection. You can turn the weather off in the city menu; then no request is sent.')}</td></tr>
 <tr><td>${t('Lượt tải bộ cài', 'Installer downloads')}</td><td>${t('Chỉ đếm tổng số lượt tải theo ngày.', 'Only a daily total is counted.')}</td></tr>
 </table>
@@ -291,7 +331,7 @@ function privacy(lang) {
 </ul>
 
 <h2>4. ${t('Dữ liệu lưu trên thiết bị', 'Data kept on your device')}</h2>
-<p>${t('Cài đặt, danh sách tệp gần đây, bản tự động lưu, thành phố chọn cho thời tiết, bộ đếm số ngày dùng và số lần mở, và khóa API AI của riêng bạn (nếu bạn nhập) chỉ lưu trên thiết bị của bạn. Gỡ ứng dụng hoặc xóa dữ liệu ứng dụng sẽ xóa chúng. Khung Hệ thống ở Trang chủ đọc thông tin phần cứng của máy (tên CPU, mức dùng CPU, RAM, ổ đĩa, tốc độ mạng, phiên bản Windows) chỉ để hiển thị trên chính máy đó; thông tin này không được gửi đi.', 'Settings, the recent files list, autosave copies, the city chosen for the weather, the days-of-use and open counters, and your own AI API key (if you enter one) are stored only on your device. Uninstalling the app or clearing its data removes them. The System panel on the Home page reads the computer hardware (CPU name and load, RAM, disks, network speed, Windows version) only to show it on that computer; this information is not sent anywhere.')}</p>
+<p>${t('Cài đặt, danh sách tệp gần đây, bản tự động lưu, thành phố chọn cho thời tiết, bộ đếm số ngày dùng và số lần mở, và khóa API AI của riêng bạn (nếu bạn nhập) chỉ lưu trên thiết bị của bạn. Gỡ ứng dụng hoặc xóa dữ liệu ứng dụng sẽ xóa chúng. Khung Hệ thống ở Trang chủ đọc thông tin phần cứng của máy (tên CPU, mức dùng CPU, RAM, ổ đĩa, tốc độ mạng, phiên bản hệ điều hành) chỉ để hiển thị trên chính máy đó; thông tin này không được gửi đi.', 'Settings, the recent files list, autosave copies, the city chosen for the weather, the days-of-use and open counters, and your own AI API key (if you enter one) are stored only on your device. Uninstalling the app or clearing its data removes them. The System panel on the Home page reads the computer hardware (CPU name and load, RAM, disks, network speed, operating system version) only to show it on that computer; this information is not sent anywhere.')}</p>
 
 <h2>5. ${t('Ứng dụng di động', 'Mobile apps')}</h2>
 <p>${t('Ứng dụng di động dùng để xem tệp và áp dụng đúng các nguyên tắc trên. Ứng dụng chỉ đọc những tệp bạn tự chọn mở hoặc chia sẻ vào ứng dụng, không yêu cầu quyền truy cập vị trí, danh bạ, micro hay camera.', 'The mobile apps are file viewers and follow the same principles. They read only the files you choose to open or share into the app and do not ask for access to location, contacts, microphone or camera.')}</p>
@@ -332,10 +372,11 @@ function support(lang) {
   const faq = [
     [t('GreenLight Office có mất phí không?', 'Does GreenLight Office cost anything?'), t('Không. Ứng dụng miễn phí cho cá nhân và doanh nghiệp, không cần khóa bản quyền hay đăng ký.', 'No. It is free for personal and business use, with no license key or registration.')],
     [t('Cài đặt trên Windows thế nào?', 'How do I install it on Windows?'), t(`Tải bộ cài ở <a href="${url(lang, 'index')}#download">trang Tải về</a>, chạy tệp GreenLight-Office-Setup và làm theo hướng dẫn. Không cần quyền quản trị. Nếu Windows SmartScreen hiện cảnh báo, chọn "More info" rồi "Run anyway".`, `Download the installer from the <a href="${url(lang, 'index')}#download">Download section</a>, run GreenLight-Office-Setup and follow the steps. No administrator rights are needed. If Windows SmartScreen shows a warning, choose "More info" then "Run anyway".`)],
+    ...(LINUX ? [[t('Cài đặt trên Linux thế nào?', 'How do I install it on Linux?'), t(`Tải tệp ở <a href="${url(lang, 'index')}#linux">khung Linux</a>. Ubuntu, Debian, Linux Mint: bấm đúp tệp .deb hoặc chạy <code>sudo apt install ./${LINUX.files.deb.name}</code>. Fedora, RHEL: <code>sudo dnf install ./${LINUX.files.rpm.name}</code>. openSUSE: <code>sudo zypper install --allow-unsigned-rpm ./${LINUX.files.rpm.name}</code>. Bản khác: cho phép tệp AppImage chạy (<code>chmod +x</code>) rồi mở. Khi có bản mới, app báo và mở trang tải về; tải tệp mới rồi cài đè.`, `Get the file from the <a href="${url(lang, 'index')}#linux">Linux section</a>. Ubuntu, Debian, Linux Mint: double-click the .deb file or run <code>sudo apt install ./${LINUX.files.deb.name}</code>. Fedora, RHEL: <code>sudo dnf install ./${LINUX.files.rpm.name}</code>. openSUSE: <code>sudo zypper install --allow-unsigned-rpm ./${LINUX.files.rpm.name}</code>. Other distributions: make the AppImage executable (<code>chmod +x</code>) and open it. When a new version is out, the app tells you and opens the download page; install the new file over the old one.`)]] : []),
     [t('Cập nhật thế nào?', 'How do I update?'), t('Ứng dụng tự báo khi có bản mới. Bạn cũng có thể vào Tệp &gt; Tùy chọn &gt; Thông tin ứng dụng và bấm Kiểm tra cập nhật, hoặc tải bộ cài mới từ trang này và cài đè. Muốn dùng sớm tính năng mới, bật bản thử nghiệm ở Tệp &gt; Tùy chọn &gt; Kênh cập nhật; mặc định bạn luôn nhận bản ổn định.', 'The app tells you when a new version is out. You can also go to File &gt; Options &gt; About GreenLight Office and click Check for updates, or download the new installer here and install over the old one. To get new features early, turn on beta versions in File &gt; Options &gt; Update channel; by default you always receive stable versions.')],
-    [t('Gỡ cài đặt thế nào?', 'How do I uninstall?'), t('Vào Settings &gt; Apps &gt; Installed apps của Windows, tìm GreenLight Office và chọn Uninstall.', 'Open Windows Settings &gt; Apps &gt; Installed apps, find GreenLight Office and choose Uninstall.')],
+    [t('Gỡ cài đặt thế nào?', 'How do I uninstall?'), t('Vào Settings &gt; Apps &gt; Installed apps của Windows, tìm GreenLight Office và chọn Uninstall. Trên Linux: <code>sudo apt remove greenlight-office</code> hoặc <code>sudo dnf remove greenlight-office</code>; bản AppImage chỉ cần xoá tệp.', 'Open Windows Settings &gt; Apps &gt; Installed apps, find GreenLight Office and choose Uninstall. On Linux: <code>sudo apt remove greenlight-office</code> or <code>sudo dnf remove greenlight-office</code>; for the AppImage just delete the file.')],
     [t('Tệp của tôi có bị tải lên mạng không?', 'Are my files uploaded?'), t(`Không, trừ khi bạn chọn chuyển đổi Trực tuyến, gửi cho Trợ lý AI hoặc gửi phản hồi. Xem <a href="${url(lang, 'privacy')}">Chính sách quyền riêng tư</a>.`, `No, unless you choose Online conversion, send them to the AI Assistant or send feedback. See the <a href="${url(lang, 'privacy')}">Privacy policy</a>.`)],
-    [t('Ứng dụng trên điện thoại, máy tính bảng và MacBook ở đâu?', 'Where are the phone, tablet and MacBook apps?'), t(`Bản Android đã phát hành trên <a href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">Google Play</a>. Phiên bản cho iPhone, iPad (App Store) và MacBook (macOS) đang được hoàn thiện để phát hành tiếp theo.`, `The Android app is available on <a href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">Google Play</a>. Versions for iPhone, iPad (App Store) and MacBook (macOS) are in preparation.`)],
+    [t('Ứng dụng trên điện thoại, máy tính bảng và MacBook ở đâu?', 'Where are the phone, tablet and MacBook apps?'), t(`Bản Android đã phát hành trên <a href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">Google Play</a>, bản iPhone/iPad đã phát hành trên <a href="${APP_STORE_URL}" target="_blank" rel="noopener">App Store</a>. Phiên bản cho MacBook (macOS) đang được hoàn thiện để phát hành tiếp theo.`, `The Android app is available on <a href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener">Google Play</a> and the iPhone/iPad app is available on the <a href="${APP_STORE_URL}" target="_blank" rel="noopener">App Store</a>. The MacBook (macOS) version is in preparation.`)],
     [t('Lấy mã nguồn ở đâu?', 'Where is the source code?'), source(lang) + (SOURCE_URL ? '' : ' ' + t('Gửi yêu cầu qua các kênh liên hệ bên dưới và cho biết số phiên bản bạn đang dùng.', 'Send a request through the contact channels below and tell us which version you use.'))],
   ];
   return page(lang, 'support', t('Hỗ trợ · GreenLight Office', 'Support · GreenLight Office'),
@@ -344,7 +385,7 @@ function support(lang) {
 <h1>${t('Hỗ trợ', 'Support')}</h1>
 <p class="date">GreenLight Office · ${COMPANY}</p>
 <h2>${t('Liên hệ', 'Contact')}</h2>
-<p>${t('Báo lỗi, góp ý hoặc hỏi về ứng dụng (Windows, iOS, Android):', 'Report a problem, suggest an improvement or ask about the app (Windows, iOS, Android):')}</p>
+<p>${t('Báo lỗi, góp ý hoặc hỏi về ứng dụng (Windows, Linux, iOS, Android):', 'Report a problem, suggest an improvement or ask about the app (Windows, Linux, iOS, Android):')}</p>
 ${contact(lang)}
 <p>${t('Khi báo lỗi, hãy cho biết số phiên bản (Tệp &gt; Tùy chọn &gt; Thông tin ứng dụng), loại tệp và các bước dẫn tới lỗi.', 'When reporting a problem, include the version number (File &gt; Options &gt; About GreenLight Office), the file type and the steps that lead to it.')}</p>
 <h2>${t('Câu hỏi thường gặp', 'Frequently asked questions')}</h2>
@@ -358,4 +399,6 @@ for (const lang of ['vi', 'en']) {
   mkdirSync(dir, { recursive: true });
   for (const [name, make] of Object.entries(pages)) writeFileSync(`${dir}${name}.html`, make(lang));
 }
+// App Linux hỏi phiên bản mới ở đây (app/src/update.ts). Danh sách phát hành của máy chủ (/api/update/latest) chỉ dành cho bộ cài Windows.
+if (LINUX) writeFileSync(`${out}linux.json`, JSON.stringify({ version: LINUX.version, notes: '', publishedAt: LINUX.publishedAt, package: { version: LINUX.version, size: LINUX.files.deb.size, sha256: LINUX.files.deb.sha256, url: '/#linux' } }));
 console.log(`site: ${Object.keys(pages).length * 2} trang -> app/public/site/`);

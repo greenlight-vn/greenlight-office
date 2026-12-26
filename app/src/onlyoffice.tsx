@@ -8,7 +8,7 @@ import { OpenProgress, OpenProgressStrip, clearOpenStart } from './openProgress'
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { APP_KEYS, combo } from './shortcuts';
 import { t } from './i18n';
-import { prepareFrame, stopSpareFrames, takeFrame, type DocsApi, type OoFrame } from './ooFrames';
+import { prepareFrame, stopSpareFrames, takeFrame, OoFrame, type DocsApi, type OoDocument } from './ooFrames';
 import type { EditorHandle } from './editors';
 import type { FormatInfo } from './formats';
 import { CURRENT_VERSION } from './update';
@@ -131,7 +131,7 @@ export function preloadOnlyoffice() { void loadApi().catch(() => {}); }
  */
 export async function prepareWriter(now = false): Promise<void> {
   if (fallbackClassic || !(await ooInfo())) return;
-  await prepareFrame(loadApi, now);
+  await prepareFrame(loadApi, now, blankDocument);
 }
 
 let waitingAway = 0;
@@ -153,6 +153,28 @@ async function post(path: string, body?: BodyInit): Promise<Response> {
   const r = await fetch(OO_BASE + path, { method: 'POST', body });
   if (!r.ok) throw new Error((await r.text().catch(() => '')) || `HTTP ${r.status}`);
   return r;
+}
+
+/** Tài liệu gửi cho khung trình soạn */
+function ooDocument(id: string, title: string, fileType: string, edit: boolean): OoDocument {
+  return {
+    fileType, key: id, title, url: `${OO_ABS}gl/doc/${id}/Editor.bin`,
+    permissions: { edit, download: true, print: true, review: edit, comment: edit, fillForms: edit, modifyContentControl: edit, modifyFilter: edit, chat: false },
+  };
+}
+OoFrame.release = (id) => { void post('gl/close/' + id).catch(() => {}); };
+/**
+ * Trang trắng cho khung dựng sẵn. Cố ý không ghi kiểu chữ, khoảng tab hay thiết lập nào: trình soạn giữ vài thiết lập (khoảng tab mặc định...)
+ * từ tài liệu mở trước cho tài liệu mở sau nếu tệp sau không ghi rõ, nên trang trắng không được mang theo thiết lập riêng.
+ */
+async function blankDocument(): Promise<OoDocument> {
+  const { default: JSZip } = await import('jszip');
+  const z = new JSZip(), xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', oox = 'http://schemas.openxmlformats.org/';
+  z.file('[Content_Types].xml', `${xml}<Types xmlns="${oox}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  z.file('_rels/.rels', `${xml}<Relationships xmlns="${oox}package/2006/relationships"><Relationship Id="rId1" Type="${oox}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  z.file('word/document.xml', `${xml}<w:document xmlns:w="${oox}wordprocessingml/2006/main"><w:body><w:p/></w:body></w:document>`);
+  const r = await post('gl/open?name=blank.docx', await z.generateAsync({ type: 'arraybuffer' }));
+  return ooDocument(((await r.json()) as { id: string }).id, 'blank.docx', 'docx', true);
 }
 
 /** Địa chỉ tệp PDF mà khung trình soạn báo khi bấm In: chỉ nhận tệp kết quả của lõi trên máy này (gl/dl/...). */
@@ -286,12 +308,7 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
       s.id = opened.id;
       const frame = await framing;
       if (dead || !frame) return;
-      const edit = m0 === 'edit';
-      const doc = {
-        fileType: fileName.split('.').pop()!.toLowerCase(), key: opened.id, title: n0,
-        url: `${OO_ABS}gl/doc/${opened.id}/Editor.bin`,
-        permissions: { edit, download: true, print: true, review: edit, comment: edit, fillForms: edit, modifyContentControl: edit, modifyFilter: edit, chat: false } as Record<string, boolean>,
-      };
+      const doc = ooDocument(opened.id, n0, fileName.split('.').pop()!.toLowerCase(), m0 === 'edit');
       frame.open(doc);
       if (frame.started) setPhase('app');
       // Khung dựng sẵn đã chạy mà 8 giây không nhận tài liệu (shim báo 'opening'): bỏ nó, dựng khung mới như trước đây
@@ -300,7 +317,7 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
         watch = window.setInterval(() => {
           if (dead || received || s.ready) { clearInterval(watch); return; }
           // Chưa khởi động xong thì chờ lâu hơn (tính từ lúc dựng khung): máy chậm, hoặc lần đầu phải lập danh sách phông
-          if (frame.started ? ++ticks < 8 : !frame.stalled) return;
+          if (!frame.broken && (frame.accepting ? ++ticks < 8 : !frame.stalled)) return;
           clearInterval(watch);
           console.warn('onlyoffice: spare frame did not open the document, using a new one');
           stopSpareFrames();
@@ -314,7 +331,7 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
     const onMsg = (e: MessageEvent) => {
       const d = e.data as { glOnlyoffice?: string; key?: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; id?: string; result?: unknown; error?: string; url?: unknown } | null;
       if (!d || typeof d !== 'object' || !d.glOnlyoffice || e.source !== frameWin()) return;
-      if (d.glOnlyoffice === 'opening') received = true;
+      if (d.glOnlyoffice === 'opening') { if (d.id === s.id) received = true; }
       else if (d.glOnlyoffice === 'changes') { if (s.ready) { s.changes++; cb.current.onDirty?.(); } }
       else if (d.glOnlyoffice === 'flushed' && typeof d.id === 'string') flushes.current.get(d.id)?.();
       else if (d.glOnlyoffice === 'save') cb.current.onSave?.();

@@ -24,7 +24,7 @@
 
 ## B. Menu chuột phải Windows Explorer (`GreenLight ZIP`)
 
-Trên bản Windows Desktop đã đăng ký liên kết tệp, bạn có thể thao tác nhanh như WinRAR ngay ngoài màn hình/thư mục Explorer:
+Trên bản Windows Desktop đã đăng ký liên kết tệp, bạn có thể thao tác nhanh như WinRAR ngay ngoài màn hình/thư mục Explorer (app Linux chưa có menu này, hãy mở tệp nén bằng app):
 - **Khi nhấp chuột phải vào tệp `.zip` hoặc `.rar`** -> vào mục **`GreenLight ZIP`**:
   - `Giải nén tại đây (Extract Here)`
   - `Giải nén vào thư mục riêng` (tự tạo thư mục trùng tên tệp nén)

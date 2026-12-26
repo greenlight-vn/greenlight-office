@@ -36,6 +36,7 @@ e2e-out/
 
 # Trang giới thiệu/điều khoản: HTML sinh từ app/scripts/site.mjs khi build
 app/public/site/**/*.html
+app/public/site/linux.json
 # Tệp phụ của PDF.js (wasm, CMap, phông chuẩn) chép từ node_modules khi dev/build: app/scripts/pdfjs-assets.mjs
 app/public/pdfjs/
 # Tệp IExpress do build.ps1 sinh ra (chứa đường dẫn của máy dựng)
@@ -47,3 +48,7 @@ desktop/installer/setup.sed
 *.p12
 key.properties
 *.mobileprovision
+
+# Bản Linux: gói tải về và kết quả đóng gói (node linux/build.mjs)
+linux/.cache/
+linux/dist/

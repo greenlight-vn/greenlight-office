@@ -1,0 +1,5 @@
+{
+  "note": "Các phần tải về khi đóng gói bản Linux, đúng phiên bản và SHA-256. Electron: nền chạy giao diện (Chromium + Node.js, giấy phép MIT). appimage: phần đầu của tệp AppImage (MIT).",
+  "electron": { "version": "45.8.2", "url": "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-linux-x64.zip", "sha256": "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3" },
+  "appimage": { "version": "20251108", "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64", "sha256": "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d" }
+}

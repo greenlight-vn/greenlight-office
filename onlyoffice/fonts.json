@@ -1,5 +1,5 @@
 {
-  "note": "Phông Unicode có đủ chữ tiếng Việt, giấy phép SIL Open Font License 1.1 (được phép đóng kèm phần mềm). Lấy bản TTF tĩnh từ các gói @expo-google-fonts trên npm (tệp phông gốc của Google Fonts); mỗi gói kèm LICENSE_FONT. fetch.mjs tải đúng SHA-256 dưới đây rồi chép vào dist/<nền tảng>/fonts.",
+  "note": "Phông Unicode có đủ chữ tiếng Việt, giấy phép SIL Open Font License 1.1 (được phép đóng kèm phần mềm). Lấy bản TTF tĩnh từ các gói @expo-google-fonts trên npm (tệp phông gốc của Google Fonts); mỗi gói kèm LICENSE_FONT. fetch.mjs tải đúng SHA-256 dưới đây rồi chép vào dist/<nền tảng>/fonts. Mục có \"platform\" chỉ vào gói của nền tảng đó: máy Linux thường không có Arial, Times New Roman, Courier New, Calibri, Cambria nên kèm phông cùng độ rộng chữ (Arimo, Tinos, Cousine, Carlito, Caladea) để văn bản giữ đúng chỗ ngắt dòng.",
   "fonts": [
     {
       "name": "be-vietnam-pro",
@@ -180,6 +180,66 @@
       "files": [
         "400Regular/Charm_400Regular.ttf",
         "700Bold/Charm_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "arimo",
+      "platform": "linux",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/arimo/-/arimo-0.4.3.tgz",
+      "sha256": "5058cb6ac604e7cbb63354abc464f09c4b6e02089a3c896ee02fa38eba23ae34",
+      "files": [
+        "400Regular_Italic/Arimo_400Regular_Italic.ttf",
+        "400Regular/Arimo_400Regular.ttf",
+        "700Bold_Italic/Arimo_700Bold_Italic.ttf",
+        "700Bold/Arimo_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "tinos",
+      "platform": "linux",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/tinos/-/tinos-0.4.2.tgz",
+      "sha256": "5ebc8f9f3ee14e9425b1a14391c713f8228be49a9127a21f60b06c482f4a844a",
+      "files": [
+        "400Regular_Italic/Tinos_400Regular_Italic.ttf",
+        "400Regular/Tinos_400Regular.ttf",
+        "700Bold_Italic/Tinos_700Bold_Italic.ttf",
+        "700Bold/Tinos_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "cousine",
+      "platform": "linux",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/cousine/-/cousine-0.4.3.tgz",
+      "sha256": "572f7f4282b3d972e21d4a976789c56d523b31b15bb972592083389f92151385",
+      "files": [
+        "400Regular_Italic/Cousine_400Regular_Italic.ttf",
+        "400Regular/Cousine_400Regular.ttf",
+        "700Bold_Italic/Cousine_700Bold_Italic.ttf",
+        "700Bold/Cousine_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "carlito",
+      "platform": "linux",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/carlito/-/carlito-0.4.1.tgz",
+      "sha256": "399854d489b5c6bc0560461fccb634cd1e07caa4f8483b32018b4925619996d0",
+      "files": [
+        "400Regular_Italic/Carlito_400Regular_Italic.ttf",
+        "400Regular/Carlito_400Regular.ttf",
+        "700Bold_Italic/Carlito_700Bold_Italic.ttf",
+        "700Bold/Carlito_700Bold.ttf"
+      ]
+    },
+    {
+      "name": "caladea",
+      "platform": "linux",
+      "url": "https://registry.npmjs.org/@expo-google-fonts/caladea/-/caladea-0.4.2.tgz",
+      "sha256": "bf763c7e1bc826711ab0aa61abe50a67438c67d36c1b8fda8e68a4932da61948",
+      "files": [
+        "400Regular_Italic/Caladea_400Regular_Italic.ttf",
+        "400Regular/Caladea_400Regular.ttf",
+        "700Bold_Italic/Caladea_700Bold_Italic.ttf",
+        "700Bold/Caladea_700Bold.ttf"
       ]
     }
   ]

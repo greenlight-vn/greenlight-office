@@ -8,7 +8,9 @@
 
 ## 0. Trình soạn ONLYOFFICE trong app Windows (mặc định)
 
-Bộ cài Windows kèm lõi ONLYOFFICE. Tệp Văn bản (`.docx`, `.doc`, `.rtf`, `.odt`...) luôn mở bằng **trình soạn ONLYOFFICE** chạy ngay trên máy, không cần mạng và không cần máy chủ. Trang in, bảng, ảnh, đầu trang/chân trang hiển thị sát với Microsoft Word. Từ 1.4.27 không còn mục chọn trình soạn trong Tùy chọn.
+Bộ cài Windows và gói cài Linux kèm lõi ONLYOFFICE. Tệp Văn bản (`.docx`, `.doc`, `.rtf`, `.odt`...) luôn mở bằng **trình soạn ONLYOFFICE** chạy ngay trên máy, không cần mạng và không cần máy chủ. Trang in, bảng, ảnh, đầu trang/chân trang hiển thị sát với Microsoft Word. Từ 1.4.27 không còn mục chọn trình soạn trong Tùy chọn.
+
+Để mở tệp nhanh, app chuẩn bị sẵn trình soạn Văn bản lúc đang rảnh: vài giây sau khi mở app, khi về Trang chủ, hoặc khi bạn chuyển sang cửa sổ khác. Tệp mở sau lúc đó hiện nhanh hơn rõ rệt. Tệp đầu tiên mở bằng cách bấm đúp lúc app chưa chạy vẫn phải chờ trình soạn khởi động. Máy dưới 6 GB bộ nhớ không chuẩn bị sẵn để đỡ tốn bộ nhớ.
 - **Ảnh lấy từ trang web (từ 1.4.44):** tệp có ảnh chỉ là liên kết tới trang web thì app hỏi trước khi tải. Bấm **Tải ảnh** để ảnh hiện và nằm luôn trong tệp khi lưu; bấm **Mở không có ảnh** thì ảnh để trống và mất khi lưu.
 - **Mở tệp:** tệp mở thẳng vào trình soạn, sửa được ngay; không còn Dạng xem được Bảo vệ và nút **Cho phép Soạn thảo** (từ 1.4.31). Trợ lý AI cũng dùng được ngay sau khi mở. `.doc`, `.rtf`, `.odt` được đổi ngay trên máy: `.rtf` và `.odt` lưu lại đúng định dạng của tệp, `.doc` / `.dot` lưu thành `.docx` (app hỏi nơi lưu một lần). Tệp `.txt`, `.log`, `.md` vẫn mở ở dạng xem; bấm **Cho phép Soạn thảo** để chuyển thành `.docx` và sửa. Máy không có lõi ONLYOFFICE (bản web) và app di động vẫn mở ở dạng xem trước.
 - **Thanh công cụ:** các thẻ Trang đầu, Chèn, Bố cục, Tham chiếu, Cộng tác, Xem... là của ONLYOFFICE (đủ kiểu đoạn, mục lục, chú thích cuối trang, biểu đồ, hình, phương trình, theo dõi thay đổi, nhận xét). Các thẻ và nút mô tả ở mục A bên dưới thuộc trình soạn dự phòng.
@@ -24,7 +26,7 @@ Bộ cài Windows kèm lõi ONLYOFFICE. Tệp Văn bản (`.docx`, `.doc`, `.rtf
 - **Phông chữ tiếng Việt:** danh sách phông gồm mọi phông cài trong Windows và 18 bộ phông Unicode có đủ dấu tiếng Việt cài kèm app (Be Vietnam Pro, Roboto, Open Sans, Noto Sans, Noto Serif, Montserrat, Nunito, Lora, Playfair Display, Source Sans 3, Inter, Oswald, Quicksand, Dancing Script, Pacifico, Lobster, Patrick Hand, Charm; giấy phép mở OFL). Tài liệu dùng phông đời cũ (`.VnTime`, `VNI-Times`...) hiển thị đúng khi máy có cài phông đó; các phông này không có giấy phép mở nên app không kèm theo. Ô kiểu (Thường, Tiêu đề 1...) ở thẻ Trang đầu hiện đúng dấu kể cả khi kiểu dùng phông đời cũ.
 - **Trợ lý AI:** bấm `✦ AI` ở góc phải trên cùng, khung AI mở bên phải trình soạn và thao tác trực tiếp trên tài liệu (xem mục B).
 - **Macro:** không chạy macro trong tài liệu (đã tắt để an toàn và giảm dung lượng bộ cài).
-- **Trình soạn dự phòng:** máy không có lõi (bản web) hoặc lõi lỗi thì app tự dùng trình soạn cũ của GreenLight; màn hình báo lỗi có nút "Dùng trình soạn cũ" (chỉ áp dụng tới khi đóng app). Nhật ký của lõi nằm ở `%LOCALAPPDATA%\GreenLightOffice\onlyoffice\engine.log`.
+- **Trình soạn dự phòng:** máy không có lõi (bản web) hoặc lõi lỗi thì app tự dùng trình soạn cũ của GreenLight; màn hình báo lỗi có nút "Dùng trình soạn cũ" (chỉ áp dụng tới khi đóng app). Nhật ký của lõi nằm ở `%LOCALAPPDATA%\GreenLightOffice\onlyoffice\engine.log`. Trình soạn cũ nhớ phông, cỡ chữ của dòng trống và ô bảng trống trong tệp, gõ vào là theo đúng phông đó.
 
 ---
 

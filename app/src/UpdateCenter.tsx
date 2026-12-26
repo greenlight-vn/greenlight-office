@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, dateLocale } from './i18n';
 import { getServer } from './converter';
-import { CURRENT_VERSION, IS_DESKTOP, canGoBack, fetchLatest, installViaShell, onAskUpdate, updateKind, type Release, type ShellEvent, type UpdateKind } from './update';
+import { CURRENT_VERSION, IS_LINUX, canGoBack, fetchLatest, hasUpdate, installViaShell, onAskUpdate, type Release, type ShellEvent } from './update';
 
 const RETRY_MS = 5 * 60e3;      // kiểm tra lại khi lần trước không kết nối được
 const RECHECK_MS = 30 * 60e3;   // kiểm tra định kỳ khi app mở lâu
@@ -9,7 +9,7 @@ const RECHECK_MS = 30 * 60e3;   // kiểm tra định kỳ khi app mở lâu
 type Phase = 'closed' | 'prompt' | 'progress' | 'error';
 
 /**
- * Thông báo cập nhật:
+ * Thông báo cập nhật, chỉ dùng trong app Windows (bản web và app di động không báo cập nhật):
  * - Lúc mở app kiểm tra được và có bản mới -> hiện khung thông báo.
  * - Không kiểm tra được lúc mở (mất mạng...), hoặc người dùng chọn "Để sau" -> tự kiểm tra lại,
  *   có bản mới thì hiện chuông ở góc trên bên phải; bấm vào để xem nội dung và cập nhật.
@@ -17,7 +17,8 @@ type Phase = 'closed' | 'prompt' | 'progress' | 'error';
  */
 export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
   const [rel, setRel] = useState<Release | null>(null);
-  const [kind, setKind] = useState<UpdateKind | null>(null);
+  // Có gì để mời cài không: bản mới, hoặc bản ổn định muốn quay về
+  const [offer, setOffer] = useState(false);
   const [phase, setPhase] = useState<Phase>('closed');
   const [progress, setProgress] = useState<{ received: number; total: number } | null>(null);
   const [stage, setStage] = useState('');
@@ -39,37 +40,32 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
         // Vừa đổi kênh trong lúc chờ: câu trả lời này là của kênh cũ
         if (!alive || my !== seq) return;
         const goBack = why === 'back' && canGoBack(r);
-        const k = goBack ? 'install' : updateKind(r);
-        setRel(r); setKind(k); setBack(goBack);
+        const has = goBack || hasUpdate(r);
+        setRel(r); setOffer(has); setBack(goBack);
         // Tự bật khung thông báo ở lần kiểm tra đầu tiên khi mở app (và chưa bỏ qua bản này trong phiên), hoặc khi người dùng vừa yêu cầu
-        if (k && (why === 'asked' || goBack || (why === 'start' && sessionStorage.getItem('gl.update.later') !== r!.version))) setPhase('prompt');
+        if (has && (why === 'asked' || goBack || (why === 'start' && sessionStorage.getItem('gl.update.later') !== r!.version))) setPhase('prompt');
       } catch { ok = false; }
       if (alive && my === seq) timer = setTimeout(() => check('timer'), ok ? RECHECK_MS : RETRY_MS);
     };
     check('start');
     const off = onAskUpdate((goBack) => {
       // Bỏ ngay thông báo của kênh cũ, để mất mạng cũng không mời cài nhầm bản thử nghiệm
-      setPhase('closed'); setRel(null); setKind(null); setBack(false);
+      setPhase('closed'); setRel(null); setOffer(false); setBack(false);
       void check(goBack ? 'back' : 'asked');
     });
     return () => { alive = false; clearTimeout(timer); off(); stop.current(); };
   }, []);
 
-  if (!rel || !kind) return null;
+  if (!rel || !offer) return null;
 
   const later = () => {
     setPhase('closed');
-    if (back) { setKind(null); setBack(false); } else sessionStorage.setItem('gl.update.later', rel.version);
+    if (back) { setOffer(false); setBack(false); } else sessionStorage.setItem('gl.update.later', rel.version);
   };
   const beta = rel.channel === 'beta';
   const start = () => {
     if (hasUnsaved() && !confirm(t('Some documents have unsaved changes. Save them first, or continue and lose the changes?'))) return;
     setErr(''); setProgress(null); setPhase('progress');
-    if (kind === 'reload') {
-      setStage(t('Reloading…'));
-      setTimeout(() => location.reload(), 600);
-      return;
-    }
     setStage(t('Downloading update…'));
     stop.current = installViaShell(rel, (e: ShellEvent) => {
       if (e.type === 'update-progress') setProgress({ received: e.received, total: e.total });
@@ -107,16 +103,17 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
             {phase === 'progress' && (
               <div className="upd-prog">
                 <div className="upd-stage">{stage}</div>
-                <div className="upd-bar"><i style={{ width: `${pct ?? (kind === 'reload' ? 100 : 8)}%` }} className={pct == null ? 'indet' : ''} /></div>
+                <div className="upd-bar"><i style={{ width: `${pct ?? 8}%` }} className={pct == null ? 'indet' : ''} /></div>
                 <div className="muted">{progress ? `${mb(progress.received)} / ${mb(progress.total)} MB${pct != null ? ` · ${pct}%` : ''}` : ''}</div>
               </div>
             )}
             {phase === 'error' && <div className="upd-err">{t('Update failed: {e}', { e: err })}</div>}
             <div className="dlg-btns">
               {phase === 'prompt' && <>
-                <span className="dlg-msg muted">{back ? t('The app will close and reopen with the stable version. Your settings are kept.') : kind === 'install' ? t('The app will close and reopen automatically.') : IS_DESKTOP ? '' : t('The page will reload.')}</span>
+                <span className="dlg-msg muted">{IS_LINUX ? t('Download the new version and install it over this one. Your settings are kept.') : back ? t('The app will close and reopen with the stable version. Your settings are kept.') : t('The app will close and reopen automatically.')}</span>
                 <button className="btn" onClick={later}>{t('Later')}</button>
-                <button className="btn primary" autoFocus onClick={start}>{back ? t('Install stable version') : t('Update now')}</button>
+                {IS_LINUX ? <a className="btn primary" style={{ textDecoration: 'none' }} href={new URL(rel.package!.url, getServer() + '/').href} target="_blank" rel="noreferrer" onClick={later}>{t('Open download page')}</a>
+                  : <button className="btn primary" autoFocus onClick={start}>{back ? t('Install stable version') : t('Update now')}</button>}
               </>}
               {phase === 'error' && <>
                 <a className="btn" href={rel.package ? new URL(rel.package.url, getServer() + '/').href : '#'} download>{t('Download installer')}</a>

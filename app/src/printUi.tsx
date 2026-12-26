@@ -2,6 +2,7 @@
 // máy in + trạng thái, phạm vi trang, in hai mặt, xếp bộ, hướng giấy, khổ giấy, lề, số trang mỗi tờ.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from './i18n';
+import { IS_LINUX } from './update';
 import {
   CAN_NATIVE_PDF, PAPER_SIZES, PRINT_MARGINS, findNetworkPrinters, getChosenPrinter, listPrinters, parseRanges, printerProperties,
   setChosenPrinter, setDefaultPrinter, type MarginKey, type Orient, type PaperKey, type PrintJob, type Printer,
@@ -113,7 +114,7 @@ export function usePrinters() {
       setPrinter((p) => (l.some((x) => x.name === p) ? p : l.find((x) => x.isDefault)?.name ?? l[0]?.name ?? ''));
     } catch (e) {
       const m = (e as Error).message;
-      setErr(m === 'Timeout' ? t('Windows took too long to list the printers. Press ⟳ to try again, or use the system print dialog.') : m);
+      setErr(m === 'Timeout' ? t(IS_LINUX ? 'The system took too long to list the printers. Press ⟳ to try again, or use the system print dialog.' : 'Windows took too long to list the printers. Press ⟳ to try again, or use the system print dialog.') : m);
       setList([]);
     }
   };
@@ -144,7 +145,7 @@ export function PrinterSection({ pr, onSystem }: { pr: PrintersState; /** Mở h
         <button className="btn" disabled={!!busy} title={t('Refresh')} onClick={() => act('load', load)}>⟳</button>
       </div>
       {onSystem && <div className="pcard-links"><button className="link" disabled={!!busy} onClick={onSystem}>{t('Print using system dialog…')}</button></div>}
-      {busy === 'find' && <p className="muted">{t('Windows is searching your network. Choose a printer in the Add Printer window, then close it.')}</p>}
+      {busy === 'find' && <p className="muted">{t(IS_LINUX ? 'Add a printer in the printer settings window, then close it.' : 'Windows is searching your network. Choose a printer in the Add Printer window, then close it.')}</p>}
     </>
   );
 }

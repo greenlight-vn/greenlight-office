@@ -162,7 +162,7 @@ for (const app of ['documenteditor', 'spreadsheeteditor']) {
 await fs.rm(path.join(stage, 'editors', 'web-apps', 'vendor', 'monaco'), { recursive: true, force: true });
 
 // 8) Phông tiếng Việt đi kèm (onlyoffice/fonts.json): tải gói, kiểm SHA-256, chép tệp .ttf vào fonts/ và giấy phép vào licenses/fonts/
-const fontList = JSON.parse(await fs.readFile(path.join(here, 'fonts.json'), 'utf8')).fonts || [];
+const fontList = (JSON.parse(await fs.readFile(path.join(here, 'fonts.json'), 'utf8')).fonts || []).filter((f) => !f.platform || f.platform === platform);
 if (fontList.length) {
   console.log(`Phông đi kèm: ${fontList.length} họ phông...`);
   const fontsOut = path.join(stage, 'fonts');

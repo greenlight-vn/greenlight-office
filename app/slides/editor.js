@@ -14,8 +14,8 @@ import {
 import { CHART_TYPES, CHART_COLORS, chartSvg, parseChartText, chartToText } from './chart-svg.js';
 import { ARTS, applyArt, artPptx, tint } from './extras2.js';
 import { SHAPES, THEMES, themeById, retheme, GRADS, gradCss, gradToPng, SYMBOLS, CASES, normalizeLink } from './extras.js';
-import { SHADOWS, REFLECT, SEPIA, duoOf, withAlpha, gradAlpha, makeGrad, parseGrad, isHex, clamp, effectFilter, imageFilter, softFilter, setGeom, toLocal, moveEdges } from './style.js';
-import { all as xmlAll, finishItem, mergeText, diffStyle, patchItem, patchBackground } from './pptx-style.js';
+import { SHADOWS, REFLECT, SEPIA, duoOf, withAlpha, gradAlpha, makeGrad, parseGrad, isHex, clamp, effectFilter, imageFilter, softFilter, setGeom, toLocal, moveEdges, matchText, spliceRuns } from './style.js';
+import { all as xmlAll, finishItem, mergeText, diffStyle, patchItem, patchValue, patchBackground } from './pptx-style.js';
 import { createFormatUi } from './format-ui.js';
 import { createLaser, LASERS } from './laser.js';
 import { say, sayStatic } from './lang.js';
@@ -798,6 +798,25 @@ function pointerDownItem(e, page, n, o, i) {
   };
 }
 
+/** Đổi chữ của hộp chữ mà giữ phông, cỡ, màu của từng đoạn, từng mẩu chữ không bị sửa.
+    before: các đoạn chữ lúc bắt đầu gõ (chữ đọc từ màn hình, có cả dấu đầu dòng) */
+function setValue(o, value, before) {
+  const old = before || o.paragraphs;
+  if (!old?.length) { o.value = value; delete o.paragraphs; return; }
+  const textOf = (p) => p.runs.map((r) => r.value).join('');
+  const seen = old.map((p) => (before ? (p.bullet || '') + (textOf(p) || (p.bullet ? '' : '\u00a0')) : textOf(p)));
+  const lead = old.flatMap((p) => p.runs).find((r) => r.value.trim()) || { ...Object.fromEntries(['size', 'color', 'bold', 'italic', 'underline', 'strike', 'font'].map((k) => [k, o[k]])) };
+  o.paragraphs = matchText(seen, value).map(({ from, text, same, fresh }) => {
+    const src = old[from];
+    if (same) return structuredClone(src);
+    if (before && src.bullet && text.startsWith(src.bullet)) text = text.slice(src.bullet.length);
+    if (before && !textOf(src)) text = text.replace(/\u00a0/g, '');
+    const vals = !fresh && spliceRuns(src.runs.map((r) => r.value), text);
+    const runs = vals ? src.runs.map((r, i) => ({ ...r, value: vals[i] })).filter((r) => r.value) : [];
+    return { ...src, runs: runs.length || !text ? runs : [{ ...(src.runs.findLast((r) => r.value !== '\n') || lead), value: text }] };
+  });
+  o.value = o.paragraphs.map(textOf).join('\n');
+}
 /** Sửa chữ ngay trên trang */
 function editText(i) {
   const o = slide().items[i], n = nodeOf(o), c = n?.querySelector('.content');
@@ -808,11 +827,11 @@ function editText(i) {
   c.focus();
   getSelection().selectAllChildren(c);
   let dirty = false;
+  const before = o.paragraphs && structuredClone(o.paragraphs);
   c.oninput = () => {
     if (!dirty) checkpoint();
     dirty = true;
-    o.value = c.innerText;
-    delete o.paragraphs;
+    setValue(o, c.innerText, before);
     save();
     thumbs();
   };
@@ -1676,8 +1695,7 @@ function numbering(o) {
     on = lines.every((x) => !x || /^\d+\. /.test(x));
   let n = 0;
   change(() => {
-    o.value = lines.map((x) => (!x ? x : on ? x.replace(/^\d+\. /, '') : ++n + '. ' + x)).join('\n');
-    delete o.paragraphs;
+    setValue(o, lines.map((x) => (!x ? x : on ? x.replace(/^\d+\. /, '') : ++n + '. ' + x)).join('\n'));
   });
 }
 
@@ -2705,8 +2723,7 @@ function toolbar() {
       const pattern = new RegExp(k, 'giu');
       change(() => {
         for (const { o } of a) {
-          o.value = o.value.normalize('NFC').replace(pattern, () => replacement.value);
-          delete o.paragraphs;
+          setValue(o, o.value.normalize('NFC').replace(pattern, () => replacement.value));
         }
       });
     });
@@ -2797,8 +2814,7 @@ function bullets(o) {
   const lines = o.value.split('\n'),
     on = lines.every((s) => !s || s.startsWith('• '));
   change(() => {
-    o.value = lines.map((s) => (!s ? s : on ? s.slice(2) : '• ' + s)).join('\n');
-    delete o.paragraphs;
+    setValue(o, lines.map((s) => (!s ? s : on ? s.slice(2) : '• ' + s)).join('\n'));
   });
 }
 
@@ -2846,8 +2862,8 @@ async function preserveSource() {
       const keys = diffStyle(prev.style, it.style);
       if (!keys) return null;
       if (it.value !== prev.value) {
-        if (!o.sourceId) return null;
-        changes.push({ path: s.path, id: o.sourceId, value: o.value });
+        if (!o.sourceId || !prev.runs) return null;
+        changes.push({ path: s.path, id: o.sourceId, value: o.value, before: prev.runs });
       }
       // Chữ còn đủ các đoạn thì so từng đoạn; đã gõ lại thì định dạng của cả hộp áp cho phần chữ mới
       if (keys.length || (o.paragraphs && it.runs !== prev.runs)) changes.push({ path: s.path, o, keys, runs: it.value === prev.value ? prev.runs : '', pt: s.pt || 4 / 3 });
@@ -2866,26 +2882,7 @@ async function preserveSource() {
       if (!node) return null;
       const body = allNodes(node, 'txBody')[0];
       if (!body) return null;
-      const ps = allNodes(body, 'p'),
-        lines = edit.value.split('\n');
-      const first = ps.find((p) => allNodes(p, 'r').some((r) => allNodes(r, 't').length));
-      if (!first) return null;
-      lines.forEach((v, i) => {
-        const p = ps[i] || body.appendChild(first.cloneNode(true));
-        if (
-          !allNodes(p, 'br').length &&
-          allNodes(p, 't').map((n) => n.textContent).join('') === v
-        )
-          return;
-        const srcRun = allNodes(p, 'r').find((r) => allNodes(r, 't').length) || allNodes(first, 'r').find((r) => allNodes(r, 't').length);
-        if (!srcRun) return;
-        const run = srcRun.cloneNode(true);
-        for (const child of Array.from(p.children))
-          if (['r', 'fld', 'br'].includes(child.localName)) child.remove();
-        allNodes(run, 't')[0].textContent = v;
-        p.insertBefore(run, allNodes(p, 'endParaRPr')[0] || null);
-      });
-      ps.slice(lines.length).forEach((p) => p.remove());
+      if (!patchValue(body, edit.value, edit.before)) return null;
     }
     for (const c of changes.filter((x) => x.path === path && !x.id)) {
       if (c.bg ? !patchBackground(doc, c.bg) : !patchItem(doc, c.o, c.keys, c.runs, unit, c.pt)) return null;
@@ -3982,7 +3979,7 @@ window.slidesAi = {
         }
       }
       Object.assign(o, p);
-      if (val !== undefined) { o.value = val; delete o.paragraphs; }
+      if (val !== undefined) setValue(o, String(val));
       if (x !== undefined) o.x = Math.max(0, Math.min(1280, x));
       if (y !== undefined) o.y = Math.max(0, Math.min(720, y));
       if (w !== undefined) o.w = Math.max(15, Math.min(1280, w));

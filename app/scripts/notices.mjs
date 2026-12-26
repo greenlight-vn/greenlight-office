@@ -49,6 +49,14 @@ out.push('='.repeat(78), 'Microsoft.Web.WebView2 (Windows app only) - BSD-3-Clau
   '='.repeat(78), 'SharpCompress (Windows app only, reads .zip/.rar/.7z archives) - MIT', 'https://github.com/adamhathcock/sharpcompress', '',
   'Copyright (c) Adam Hathcock. Permission is hereby granted, free of charge, to any person obtaining a copy of this software, to deal in the Software without restriction, under the terms of the MIT license; the copyright notice and permission notice shall be included in all copies.', '',
   '='.repeat(78), 'LibreOffice (server-side converter, not distributed with the app) - MPL-2.0', 'https://www.libreoffice.org/about-us/licenses/', '');
+// Electron (chỉ app Linux): linux/deps.json ghi đúng bản đóng kèm; toàn văn giấy phép cài cùng app
+let electron = null;
+try { electron = JSON.parse(fs.readFileSync(path.join(root, '..', 'linux', 'deps.json'), 'utf8')).electron; } catch { /* không có thư mục linux */ }
+if (electron) {
+  out.push('='.repeat(78), `Electron ${electron.version} (Linux app only, includes Chromium and Node.js) - MIT, BSD-3-Clause and others`, 'https://github.com/electron/electron', '',
+    'Copyright (c) Electron contributors. Copyright (c) 2013-2020 GitHub Inc. Licensed under the MIT License.',
+    'The full license texts of Electron, Chromium and their components are installed with the app in LICENSE.electron.txt and LICENSES.chromium.html.', '');
+}
 // PDFium (In mặc định, chỉ app Windows): desktop/installer/pdfium.json ghi đúng bản đóng kèm; build.ps1 cài kèm toàn văn giấy phép
 let pdfium = null;
 try { pdfium = JSON.parse(fs.readFileSync(path.join(root, '..', 'desktop', 'installer', 'pdfium.json'), 'utf8')); } catch { /* không có thư mục desktop */ }

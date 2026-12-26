@@ -32,6 +32,7 @@
 ### 4. Mở & lưu tệp Excel giữ nguyên định dạng gốc
 Khi mở `.xlsx`/`.xlsm`, ứng dụng hiển thị gần đúng như Excel/WPS:
 - **Định dạng ô:** kẻ khung viền (mảnh, đậm, nét đứt, đôi, màu viền, đường chéo), màu nền ô (kể cả màu theme có độ sáng/tối), phông chữ (tên, cỡ, đậm, nghiêng, gạch chân, gạch ngang, màu, chỉ số trên/dưới), căn ngang/dọc, xuống dòng trong ô, co chữ vừa ô, xoay chữ & chữ dọc, thụt lề, định dạng số.
+- **Định dạng của cả cột / cả hàng:** ô nhập thêm vào cột hoặc hàng đã định dạng sẵn giữ đủ phông, cỡ chữ, căn lề khi lưu. Tới bản 1.4.47 có lỗi: ô ngày, phần trăm hoặc ô vừa tô màu, kẻ viền trong cột như vậy bị về phông mặc định khi mở lại tệp. Tệp đã bị từ trước không tự hồi lại: sao chép một ô còn đúng, chọn các ô bị lỗi, chuột phải > **Dán đặc biệt** > **Định dạng**, rồi lưu.
 - Ô trống có viền/nền vẫn giữ viền/nền; kiểu áp cho cả hàng/cột cũng được giữ.
 - **Bố cục:** ô gộp, độ rộng cột theo phông mặc định của tệp (vd Times New Roman 12), chiều cao hàng, hàng/cột ẩn, cố định dòng/cột (`Freeze Panes`), ẩn đường lưới, màu thẻ trang tính, trang tính ẩn.
 - **Định dạng có điều kiện:** so sánh số, công thức, chứa chữ, trùng/duy nhất, top/bottom, trên/dưới trung bình, thang màu (Color Scale), thanh dữ liệu (Data Bar).

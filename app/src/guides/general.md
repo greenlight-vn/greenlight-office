@@ -11,7 +11,7 @@
    - **Mở nhiều tệp, hàng thẻ dài hơn cửa sổ (từ 1.4.44):** hai đầu hàng thẻ hiện nút mũi tên **`‹`** và **`›`** để cuộn sang trái / phải; đưa chuột lên hàng thẻ rồi **lăn chuột** cũng cuộn được. Mũi tên mờ đi khi đã tới đầu hoặc cuối hàng, và tự ẩn khi các thẻ vừa khung. Thẻ bị che một phần sát mũi tên thì nút × của thẻ đó tạm ẩn để không bấm nhầm; bấm vào thẻ là thẻ hiện đủ kèm nút ×. Mở tệp mới hoặc chuyển thẻ (bấm thẻ, `Ctrl + Tab`, `Ctrl + Shift + Tab`) thì hàng thẻ tự cuộn tới thẻ đang mở. Nút `Trang chủ` luôn đứng yên bên trái. Trợ lý AI không có công cụ cuộn hay chuyển thẻ thay người dùng; hãy hướng dẫn các thao tác này.
    - **Kéo thẻ: đổi chỗ, tách thành cửa sổ riêng, gộp cửa sổ (từ 1.4.45):** các thẻ tài liệu kéo thả được như thẻ của trình duyệt Chrome.
      - **Đổi chỗ thẻ:** nắm một thẻ rồi kéo sang ngang, các thẻ khác tự né sang bên; thả chuột là thẻ nằm ở chỗ mới. Đang kéo mà bấm `Esc` thì thẻ về chỗ cũ. Nút `Trang chủ` không kéo được và luôn đứng đầu.
-     - **Tách thẻ thành cửa sổ riêng** (chỉ app Windows): kéo thẻ ra khỏi thanh tiêu đề (kéo xuống dưới, hoặc ra hẳn ngoài cửa sổ) rồi thả. Trong lúc kéo có một hình thẻ nhỏ đi theo chuột. Thả ở đâu thì một cửa sổ GreenLight Office mới hiện ở đó, chỉ chứa tệp ấy. Cách khác không cần kéo: bấm chuột phải vào thẻ > **`Chuyển sang cửa sổ mới`**.
+     - **Tách thẻ thành cửa sổ riêng** (app Windows và Linux): kéo thẻ ra khỏi thanh tiêu đề (kéo xuống dưới, hoặc ra hẳn ngoài cửa sổ) rồi thả. Trong lúc kéo có một hình thẻ nhỏ đi theo chuột. Thả ở đâu thì một cửa sổ GreenLight Office mới hiện ở đó, chỉ chứa tệp ấy. Cách khác không cần kéo: bấm chuột phải vào thẻ > **`Chuyển sang cửa sổ mới`**.
      - **Gộp thẻ vào cửa sổ khác:** kéo thẻ sang thả lên hàng thẻ (thanh tiêu đề) của một cửa sổ GreenLight Office khác. Một vạch xanh trên hàng thẻ báo chỗ thẻ sẽ chèn vào. Cửa sổ cũ hết thẻ thì tự đóng.
      - **Cửa sổ chỉ có một thẻ:** kéo thẻ ra thì cả cửa sổ dời tới chỗ thả chứ không mở thêm cửa sổ; lệnh `Chuyển sang cửa sổ mới` mờ đi.
      - **Thứ đi theo thẻ:** nội dung đang sửa kể cả phần chưa lưu (thẻ vẫn có chấm báo chưa lưu), đường dẫn tệp gốc (bấm Lưu ở cửa sổ mới vẫn ghi đè đúng tệp gốc, không hỏi lại nơi lưu) và bản tự động lưu. **Thứ không đi theo:** lịch sử Hoàn tác / Làm lại, vị trí con trỏ, vùng đang chọn và vị trí cuộn, vì tài liệu được mở lại ở cửa sổ mới. Nếu cửa sổ kia không nhận được thì thẻ hiện lại ở cửa sổ cũ, không mất gì.
@@ -23,7 +23,7 @@
    - Chiều cao thanh ribbon được đồng bộ thống nhất trên tất cả các tab Word, Excel, PowerPoint, PDF, Ảnh, ZIP.
 2. **Trang chủ dạng bảng điều khiển (mục `Tổng quan`, mở sẵn khi vào app):**
    - **Lời chào và lời cảm ơn:** dải màu xanh trên cùng hiện "Cảm ơn bạn đã sử dụng sản phẩm của chúng tôi!", ngày bắt đầu dùng, phiên bản, và 3 con số: **số ngày sử dụng** (tính từ ngày đầu tiên dùng app trên máy này), **số lần mở app**, **số tệp đã mở/tạo**. Số liệu đếm trên máy và gộp với số máy chủ đã ghi cho mã thiết bị (máy cài từ bản cũ vẫn thấy đúng ngày bắt đầu).
-   - **Hệ thống:** thông tin phần cứng của chính máy đang cài: trạng thái (Ổn định / Đang bận / Quá tải), tên Windows, máy đã chạy bao lâu; vòng tròn % **CPU** (tên CPU, số luồng), **RAM** (đã dùng / tổng, còn trống), **ổ đĩa C:**; tốc độ **mạng** vào/ra, loại kết nối (Ethernet, Wi-Fi), tốc độ cổng; thanh dung lượng từng ổ đĩa; biểu đồ CPU gần đây. App Windows cập nhật mỗi 2 giây; thông tin này chỉ hiển thị trên máy, không gửi đi. Bản trình duyệt chỉ có số luồng CPU, RAM ước lượng và dung lượng lưu trữ của trình duyệt.
+   - **Hệ thống:** thông tin phần cứng của chính máy đang cài: trạng thái (Ổn định / Đang bận / Quá tải), tên Windows, máy đã chạy bao lâu; vòng tròn % **CPU** (tên CPU, số luồng), **RAM** (đã dùng / tổng, còn trống), **ổ đĩa C:**; tốc độ **mạng** vào/ra, loại kết nối (Ethernet, Wi-Fi), tốc độ cổng; thanh dung lượng từng ổ đĩa; biểu đồ CPU gần đây. App Windows và Linux cập nhật mỗi 2 giây; thông tin này chỉ hiển thị trên máy, không gửi đi. Bản trình duyệt chỉ có số luồng CPU, RAM ước lượng và dung lượng lưu trữ của trình duyệt.
    - **Tạo mới:** nút Tài liệu trống, Sổ làm việc trống, Bản trình bày trống, Tệp nén trống (.zip) và Mở tệp….
    - **Mã thiết bị của bạn:** dạng `GL-XXXX-XXXX`, nút **Sao chép**. Người dùng đọc mã này cho bộ phận hỗ trợ GreenLight khi góp ý hoặc xin thêm token AI; mã ngẫu nhiên, không chứa thông tin cá nhân. Nếu máy dùng token AI GreenLight tặng, khung này hiện số token còn lại (gồm cả phần được tặng thêm riêng).
    - **Thời tiết (góc phải trên):** nhiệt độ, trạng thái trời, cảm giác như, độ ẩm, gió và dự báo 5 ngày. Bấm tên thành phố để chọn trong danh sách (Hà Nội, TP. Hồ Chí Minh, Đà Nẵng, Huế…) hoặc gõ tên rồi bấm **Tìm** để tìm thành phố bất kỳ; mặc định Hà Nội. App không dò vị trí máy. Trong menu đó có **Tắt khung thời tiết** (bật lại bằng nút trong khung). Dữ liệu của Open-Meteo.com, cập nhật mỗi 30 phút, cần mạng.
@@ -70,7 +70,7 @@
 2. **Kiểm tra & Cập nhật tự động:** Ứng dụng Desktop tự kiểm tra phiên bản mới từ máy chủ GreenLight (hoặc vào `Tệp > Thông tin / Tùy chọn`). Khi chạy lần đầu trên máy thiếu **Microsoft Edge WebView2 Runtime**, trình cài đặt sẽ thông báo song ngữ Việt/Anh kèm nút tự động tải cài hoặc mở trang tải chính thức của Microsoft.
    - **Kênh cập nhật: bản ổn định hay bản thử nghiệm (app Windows):** `Tệp > Tùy chọn > Kênh cập nhật` có một nút gạt. Tắt (mặc định) là **Bản ổn định**: chỉ nhận các bản đã thử xong, phát cho mọi người. Bật là **Bản thử nghiệm**: nhận tính năng mới sớm hơn nhưng có thể còn lỗi; app kiểm tra ngay và mời cài nếu có bản thử nghiệm, trong khung cập nhật có nhãn **Thử nghiệm**. Khi bản thử nghiệm được chuyển thành bản ổn định thì mọi máy đều nhận, máy đã cài bản đó không phải cài lại.
    - **Quay về bản ổn định:** tắt nút gạt. Nếu máy đang chạy bản mới hơn bản ổn định thì máy giữ nguyên bản đó cho tới khi có bản ổn định mới hơn; muốn về ngay thì bấm nút **`Về bản …`** trong cùng mục rồi **`Cài bản ổn định`**. App đóng rồi mở lại, các tùy chọn được giữ nguyên; nhớ lưu tài liệu trước.
-   - Bộ cài tải từ trang web luôn là bản ổn định. Bản chạy trên trình duyệt và app di động không có mục Kênh cập nhật. Trợ lý AI không tự đổi kênh được, chỉ hướng dẫn người dùng gạt nút.
+   - Bộ cài tải từ trang web luôn là bản ổn định. Bản chạy trên trình duyệt không báo cập nhật, không có nút **Kiểm tra cập nhật** và không có mục Kênh cập nhật: mở trang là dùng bản đang đặt trên máy chủ. App di động cũng không có mục Kênh cập nhật. Trợ lý AI không tự đổi kênh được, chỉ hướng dẫn người dùng gạt nút.
 3. **Chạy ngoại tuyến (Offline):** Giao diện chính (`web/`) được đóng gói sẵn cùng `GreenLightOffice.exe` nên mở & sửa `.docx`, `.xlsx`, `.pptx`, `.pdf`, ảnh, `.zip/.rar` được ngay cả khi không có mạng; định dạng Office đời cũ (`.doc`, `.xls`, `.ppt`...) cũng được chuyển ngay trên máy khi Chuyển đổi định dạng để Ngoại tuyến (mặc định); chỉ tính năng AI dùng token GreenLight tặng, cập nhật và chế độ chuyển đổi Trực tuyến cần kết nối tới máy chủ.
 
 ### Lưu tệp, Tự động lưu & Hỏi lưu khi đóng (app Windows, từ 1.4.26)
@@ -138,7 +138,28 @@ Danh sách đầy đủ trong app: `Tệp > Trợ giúp > Phím tắt`, hoặc b
 
 ---
 
-## E. App di động Android / iOS (đang phát triển)
+## E. App Linux (từ 1.4.48)
+
+- **Dùng được trên:** Linux 64-bit (x64) có giao diện đồ họa: Ubuntu 22.04 trở lên, Debian 12, Linux Mint, Fedora, openSUSE và các bản tương đương. Chưa có bản cho máy ARM.
+- **Tải và cài:** vào `https://office.greenlight.com.vn/#download`, khung **Linux**.
+  - Ubuntu, Debian, Linux Mint: tải tệp `.deb`, bấm đúp để cài, hoặc chạy `sudo apt install ./GreenLight-Office-…-linux-x64.deb` trong thư mục chứa tệp.
+  - Fedora, RHEL, openSUSE: tải tệp `.rpm`, chạy `sudo dnf install ./GreenLight-Office-…-linux-x64.rpm` (openSUSE: `sudo zypper install --allow-unsigned-rpm ./…rpm`).
+  - Bản khác: tải tệp `.AppImage`, cho phép chạy (`chmod +x`) rồi mở. Ubuntu từ 24.04 chặn vùng cách ly của AppImage nên trên đó hãy dùng `.deb`.
+- **Mở app:** tìm **GreenLight Office** trong menu ứng dụng, hoặc gõ `greenlight-office tên-tệp`. Trong trình quản lý tệp: chuột phải vào tệp > Mở bằng > GreenLight Office.
+- **Giống bản Windows:** Văn bản, Bảng tính, Trình chiếu, PDF, ảnh, `.zip`/`.rar`, Trợ lý AI, chuyển định dạng cũ ngay trên máy, lưu ghi đè tệp gốc, tự động lưu và khôi phục, nhiều thẻ, kéo thẻ thành cửa sổ riêng, trang In.
+- **Khác bản Windows:**
+  - Chưa **ký số PDF bằng USB Token**. Xem và kiểm tra chữ ký có sẵn trong PDF vẫn được (máy cần có `openssl`).
+  - Không có menu chuột phải **GreenLight ZIP** trong trình quản lý tệp; mở tệp nén bằng app rồi giải nén.
+  - App báo khi có bản mới nhưng không tự cài: bấm **Mở trang tải về**, tải tệp mới rồi cài đè, các tùy chọn được giữ nguyên. Không có mục **Kênh cập nhật**.
+  - In qua CUPS, là hệ thống in có sẵn của Linux. Máy in chưa hiện thì thêm trong phần Cài đặt > Máy in của hệ thống rồi bấm ⟳ ở trang In.
+- **Phông chữ:** app kèm các phông có độ rộng chữ bằng Arial, Times New Roman, Courier New, Calibri và Cambria, nên tài liệu soạn bằng các phông đó giữ nguyên dòng và trang dù máy không có phông của Microsoft. Tên phông trong tệp không bị đổi. Máy có cài phông thật thì app dùng phông thật.
+- **Nơi lưu dữ liệu của app:** `~/.config/GreenLightOffice` (tự động lưu ở thư mục con `AutoSave`, nhật ký của lõi soạn thảo ở `engine.log`).
+- **Gỡ cài đặt:** `sudo apt remove greenlight-office` hoặc `sudo dnf remove greenlight-office`; bản AppImage chỉ cần xoá tệp.
+- **Bàn phím tiếng Việt:** dùng bộ gõ của hệ thống (IBus, Fcitx).
+
+---
+
+## F. App di động Android / iOS (đang phát triển)
 
 - GreenLight Office có app di động viết bằng Flutter (thư mục `mobile/` của mã nguồn), dùng chung lõi xem và soạn tài liệu với bản Windows. App **tự nhận biết loại thiết bị** lúc khởi động: màn hình có cạnh ngắn từ 600 dp trở lên là máy tính bảng, còn lại là điện thoại. Ngôn ngữ theo ngôn ngữ của máy.
 - **Mở tệp luôn ở chế độ xem** (cả điện thoại lẫn máy tính bảng): thanh trên có nút `‹` (quay lại) và tên tệp, số trang; thanh dưới có các nút lớn `Vừa màn hình`, `Xoay`, `Chỉnh sửa`, `Chia sẻ`. Phóng to / thu nhỏ bằng hai ngón tay. `Xoay` với PDF là xoay trang 90°, với tệp khác là xoay màn hình ngang / dọc. `Chia sẻ` mở thẳng bảng chia sẻ của máy (Zalo, Telegram, Gmail...). Không có nút In trong app di động.

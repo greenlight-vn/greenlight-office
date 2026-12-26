@@ -4,6 +4,7 @@
 // ảnh (cả ảnh trôi nổi), hộp văn bản, liên kết, trường (số trang...), ngắt trang. Không cần máy chủ.
 import { safeFont, safeHex, safeHref } from './safeHtml';
 import { orderAnchored, readAnchor } from './imgWrap';
+import type { ParaMarkStyle } from './paraMark';
 import JSZip from 'jszip';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -403,7 +404,7 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
     const size = rp.size ?? baseSize, font = rp.font ?? baseFont;
     if (plain.trim()) { stats.sizes.push(size); stats.fonts.set(font, (stats.fonts.get(font) ?? 0) + plain.length); }
     const css: string[] = [];
-    if (font !== baseFont) css.push(`font-family: ${/[\s,]/.test(font) ? `'${font}'` : font}`);
+    if (font !== baseFont) css.push(`font-family: ${/^[A-Za-z][\w-]*$/.test(font) ? font : `'${font}'`}`);
     if (size !== baseSize) css.push(`font-size: ${size}pt`);
     if (rp.color && rp.color.toLowerCase() !== '#000000') css.push(`color: ${rp.color}`);
     if (rp.shd && !rp.hl) css.push(`background-color: ${rp.shd}`);
@@ -509,7 +510,16 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
       if (ts > 4) css.push(`tab-size: ${ts}px`);
     }
     const ol = pp.outline != null && pp.outline < 9 ? ` data-outline="${pp.outline + 1}"` : '';
-    const open = `<p${ol} style="${css.join('; ')}">`;
+    // Đoạn trống: giữ định dạng của dấu đoạn để chữ gõ vào sau này đúng phông (paraMark.ts)
+    let mk = '';
+    if (!inner) {
+      const m: ParaMarkStyle = {
+        ...(markRP.font && markRP.font !== baseFont ? { font: markRP.font } : {}), ...(markRP.size && markRP.size !== baseSize ? { size: markRP.size } : {}),
+        ...(markRP.b ? { b: 1 } : {}), ...(markRP.i ? { i: 1 } : {}), ...(markRP.u ? { u: 1 } : {}), ...(markRP.color ? { color: markRP.color } : {}),
+      };
+      if (Object.keys(m).length) mk = ` data-para-mark="${esc(JSON.stringify(m))}"`;
+    }
+    const open = `<p${ol}${mk} style="${css.join('; ')}">`;
 
     const items: Item[] = [];
     if (pp.pageBreakBefore) items.push({ html: '<div data-page-break="true"></div>' });

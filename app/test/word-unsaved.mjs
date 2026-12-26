@@ -119,6 +119,8 @@ async function open(o = {}) {
   await page.goto(APP);
   await page.locator('.titlebar').waitFor();
   await page.locator('.hd-new-btn').first().waitFor();
+  // SPARE=1: chờ khung dựng sẵn có trang trắng rồi mới mở (tài liệu được thay vào trang trắng), để kiểm cả đường mở đó
+  if (process.env.SPARE) await (await (await page.waitForSelector('.oo-spare iframe', { state: 'attached' })).contentFrame()).waitForFunction(() => window.DE?.getController?.('Toolbar')?._isDocReady);
   await page.evaluate(([name, p, d]) => window.__fromShell({ type: 'open-file', name, path: p, data: d }), [DOC_PATH.slice(DOC_PATH.lastIndexOf('\\') + 1), DOC_PATH, fs.readFileSync(sampleDocx).toString('base64')]);
   await page.waitForFunction(() => document.querySelector('.doc-slot:not([style*="none"]) .oo-wrap')?.getAttribute('data-ready') === '1', null, { timeout: 120000 });
   const frameEl = page.locator('.doc-slot:not([style*="none"]) .oo-host iframe').first();

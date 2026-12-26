@@ -5,6 +5,7 @@ import {
   PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFObject,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject,
 } from 'pdf-lib';
+import { IS_LINUX } from './update';
 
 const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 const ascii = (s: string) => new TextEncoder().encode(s);
@@ -322,7 +323,10 @@ export async function drawSignatureStamp(wPt: number, hPt: number, lines: { titl
 /* ======================= Cầu nối ứng dụng máy tính (USB token) ======================= */
 type Webview = { postMessage(m: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void; removeEventListener(t: 'message', f: (e: { data: unknown }) => void): void };
 const webview = () => (window as unknown as { chrome?: { webview?: Webview } }).chrome?.webview;
-export const canTokenSign = () => !!webview() && /GreenLightOffice\/(\d+)\.(\d+)\.(\d+)/.test(navigator.userAgent);
+/** Vỏ máy tính kiểm tra được chữ ký có sẵn trong tệp */
+export const canVerifySign = () => !!webview() && /GreenLightOffice\/(\d+)\.(\d+)\.(\d+)/.test(navigator.userAgent);
+/** Ký bằng USB token: chỉ vỏ Windows (dùng kho chứng thư của Windows) */
+export const canTokenSign = () => canVerifySign() && !IS_LINUX;
 
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

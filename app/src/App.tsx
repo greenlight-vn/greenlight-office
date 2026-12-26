@@ -11,7 +11,7 @@ import { convert, getServer, PUBLIC_SERVER, serverHealth, setServer, getConvertM
 import { DocxView, ErrorBox, PdfView, PptxView, SheetView, TextView, pdfToPrintPages, pdfInfo, pdfPageJpeg, type PdfTool, type EditPatch } from './viewers';
 import { decodeText, textToDocx } from './textfile';
 import { applyEdits, deletePage, movePage, insertBlankPage, flattenPage, hasContent, loadEditFonts, FONT_LABEL, type EditObj, type TextStyle, type FontFamily } from './pdfEdit';
-import { saveHighlights, signPdf, listSignatures, drawSignatureStamp, canTokenSign, listCertificates, tokenSign, verifySignature, type Highlight, type SigInfo, type VerifyResult, type CertInfo, type Rect } from './pdfsign';
+import { saveHighlights, signPdf, listSignatures, drawSignatureStamp, canTokenSign, canVerifySign, listCertificates, tokenSign, verifySignature, type Highlight, type SigInfo, type VerifyResult, type CertInfo, type Rect } from './pdfsign';
 import type { EditorHandle, WriterStatus } from './editors';
 import type { SlidesAiApi } from './aiSlides';
 import { t, lang, setLang, dateLocale, type Lang } from './i18n';
@@ -33,7 +33,7 @@ import { PrintCard, PrinterSection, SettingsSection, usePrintSetup, usePrinters,
 import { slidePages, dropSlidePages, type SlidePrint } from './slidePrint';
 import { CAN_EDIT, IS_MOBILE_APP, fitPageZoom, mobileHas, mobilePost, rotateScreen } from './mobile';
 import { MobileBottomBar, MobileIcon, MobileTopBar, usePinchZoom } from './mobileUi';
-import { CURRENT_VERSION, HAS_CUSTOM_FRAME, IS_DESKTOP, PLATFORM, SHELL_VERSION, WEB_VERSION, BUILD_DATE, COMPANY, SOURCE_URL, fetchLatest, updateKind, cmpVer, sendFeedback, getChannel, setChannel, askUpdate, canGoBack, type Release } from './update';
+import { CURRENT_VERSION, HAS_CUSTOM_FRAME, IS_DESKTOP, IS_LINUX, PLATFORM, SHELL_VERSION, WEB_VERSION, BUILD_DATE, COMPANY, SOURCE_URL, fetchLatest, hasUpdate, cmpVer, sendFeedback, getChannel, setChannel, askUpdate, canGoBack, type Release } from './update';
 import './App.css';
 import { THEMES, getTheme, setTheme, type ThemeId } from './theme';
 import { HAS_DISK, HAS_PICK, pickSavePath, dirName, AUTOSAVE_MS, saveOut, setDocPath, docPath, registerSaver, saverOf, markChanged, autosaveRun, forgetDoc, handOverDoc, openDialogNative, openPathNative, closeAppNow, autosaveLeftovers, autosaveRead, autosaveDelete, autosaveOpenFolder, getAutosave, setAutosave, AUTOSAVE_DIR, type AutosaveFile } from './disk';
@@ -414,9 +414,11 @@ export default function App() {
   useEffect(() => { void autosaveLeftovers().then(setLeftovers); }, []);
   // Nạp sẵn mã trình soạn lúc app rảnh để lần mở tệp đầu tiên nhanh như các lần sau
   useEffect(() => { warmUpEditors(() => import('./editors'), () => docsRef.current.length > 0, () => listRecent().map((r) => r.name)); }, []);
-  // Về Trang chủ (thường là để chọn tệp khác): chuẩn bị sẵn khung cho tệp Văn bản kế tiếp
+  // Về Trang chủ (thường là để chọn tệp khác): chuẩn bị sẵn khung cho tệp Văn bản kế tiếp. Tính cả khi tệp Văn bản cuối cùng vừa đóng.
+  const usedWriter = useRef(false);
+  if (docs.some((d) => d.fmt.kind === 'writer')) usedWriter.current = true;
   useEffect(() => {
-    if (active !== 'home' || IS_MOBILE_APP || !docsRef.current.some((d) => d.fmt.kind === 'writer')) return;
+    if (active !== 'home' || IS_MOBILE_APP || !usedWriter.current) return;
     // Mỗi khung dựng sẵn tốn khoảng 200 MB: đang mở nhiều cửa sổ thì không dựng sẵn ở từng cửa sổ
     const tm = setTimeout(() => { if (tabWin.windows() < 2) void prepareWriter(); }, 600);
     return () => clearTimeout(tm);
@@ -522,7 +524,7 @@ export default function App() {
         <DocTabs docs={shownDocs} active={active} onSelect={setActive} onClose={closeDoc}
           onMove={IS_MOBILE_APP ? undefined : tabWin.moveTab} onDetach={tabWin.detachTab} manyWindows={() => tabWin.windows() > 1} dropAt={tabWin.dropAt} />
         {/* Cài bản mới sẽ đóng mọi cửa sổ của app: tính cả tệp chưa lưu ở cửa sổ khác */}
-        <UpdateCenter hasUnsaved={() => docsRef.current.some((d) => d.dirty) || tabWin.othersDirty()} />
+        {IS_DESKTOP && <UpdateCenter hasUnsaved={() => docsRef.current.some((d) => d.dirty) || tabWin.othersDirty()} />}
         <ThemeMenu />
         <div className="lang-switch" title={t('Language')}>
           {(['en', 'vi'] as Lang[]).map((l) => (
@@ -831,7 +833,7 @@ function AboutBox() {
     setChecking(true); setUpd('');
     try {
       const r = await fetchLatest();
-      setUpd(r && updateKind(r) ? t('New version {v} is available. Click the bell at the top right to update.', { v: r.version })
+      setUpd(r && hasUpdate(r) ? t('New version {v} is available. Click the bell at the top right to update.', { v: r.version })
         : t('You are using the latest version.'));
     } catch { setUpd(t('Cannot connect to the GreenLight server to check for updates.')); }
     finally { setChecking(false); }
@@ -841,7 +843,7 @@ function AboutBox() {
     [t('Product'), 'GreenLight Office'],
     [t('Version'), <b key="v">{CURRENT_VERSION}</b>],
     [t('Edition'), t(PLATFORM)],
-    ...(SHELL_VERSION ? [[t('Windows app'), SHELL_VERSION] as [string, ReactNode]] : []),
+    ...(SHELL_VERSION ? [[t(PLATFORM), SHELL_VERSION] as [string, ReactNode]] : []),
     [t('Interface'), `${WEB_VERSION}${SHELL_VERSION && cmpVer(SHELL_VERSION, WEB_VERSION) !== 0 ? ` (${t('server')})` : ''}`],
     [t('Build date'), isNaN(+built) ? '—' : built.toLocaleDateString(dateLocale)],
     [t('Developer'), COMPANY.name],
@@ -873,7 +875,7 @@ function AboutBox() {
             {rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
           </tbody></table>
           <div className="opt-row">
-            {!IS_MOBILE_APP && <button className="btn" onClick={check} disabled={checking}>⟳ {checking ? t('Checking…') : t('Check for updates')}</button>}
+            {IS_DESKTOP && <button className="btn" onClick={check} disabled={checking}>⟳ {checking ? t('Checking…') : t('Check for updates')}</button>}
             {upd && <span className="muted">{upd}</span>}
           </div>
           {oo && (
@@ -956,13 +958,13 @@ function UpdateChannelSection() {
   // undefined: đang hỏi máy chủ; 'offline': không kết nối được
   const [rel, setRel] = useState<Release | null | undefined | 'offline'>(undefined);
   useEffect(() => {
-    if (!IS_DESKTOP) return;
+    if (!IS_DESKTOP || IS_LINUX) return;
     let alive = true;
     setRel(undefined);
     fetchLatest().then((r) => { if (alive) setRel(r); }, () => { if (alive) setRel('offline'); });
     return () => { alive = false; };
   }, [beta]);
-  if (!IS_DESKTOP) return null;
+  if (!IS_DESKTOP || IS_LINUX) return null;
   const flip = () => { setChannel(beta ? 'stable' : 'beta'); setBeta(!beta); };
   const known = rel && rel !== 'offline' ? rel : null;
   return (
@@ -979,7 +981,7 @@ function UpdateChannelSection() {
       <div className="opt-row">
         {rel === undefined ? <span className="muted">{t('Checking…')}</span>
           : rel === 'offline' ? <span className="muted">{t('Cannot connect to the GreenLight server to check for updates.')}</span>
-          : updateKind(known) ? <>
+          : hasUpdate(known) ? <>
             <span>{known!.channel === 'beta' ? t('Beta version {v} is available.', { v: known!.version }) : t('Version {v} is available.', { v: known!.version })}</span>
             <button className="btn primary" onClick={() => askUpdate()}>{t('Update now')}</button>
           </> : canGoBack(known) ? <>
@@ -1131,15 +1133,17 @@ function HelpPage() {
   return (
     <>
       <h1>{t('Help')}</h1>
-      <h2 className="bs-h2">{t('Desktop app for Windows')}</h2>
-      <p>{t('The full GreenLight Office (Document, Spreadsheet, Presentation, PDF) as a Windows application.')}</p>
+      <h2 className="bs-h2">{IS_LINUX ? t('Desktop app for Linux') : t('Desktop app for Windows')}</h2>
+      <p>{IS_LINUX ? t('The full GreenLight Office (Document, Spreadsheet, Presentation, PDF) as a Linux application.') : t('The full GreenLight Office (Document, Spreadsheet, Presentation, PDF) as a Windows application.')}</p>
       <p><b>{t('Free and open-source software (GNU AGPL v3), free for everyone.')}</b> <a href={SOURCE_URL} target="_blank" rel="noreferrer">{t('Source code')}</a></p>
       <ul className="dl-feats">
         <li>{t('Works offline: Word, Excel and PDF files are opened and saved on your computer.')}</li>
-        <li>{t('Opens files directly from File Explorer (double-click, Open with).')}</li>
-        <li>{t('Signs PDF files with a USB token (digital certificate).')}</li>
-        <li>{t('Updates automatically when a new version is released.')}</li>
-        <li>{t('Installs for the current user only, no administrator rights needed.')}</li>
+        {IS_LINUX ? <li>{t('Opens files directly from the file manager (double-click, Open with).')}</li> : <>
+          <li>{t('Opens files directly from File Explorer (double-click, Open with).')}</li>
+          <li>{t('Signs PDF files with a USB token (digital certificate).')}</li>
+          <li>{t('Updates automatically when a new version is released.')}</li>
+          <li>{t('Installs for the current user only, no administrator rights needed.')}</li>
+        </>}
       </ul>
       <h2 className="bs-h2" id="gl-shortcuts">{t('Keyboard shortcuts')}</h2>
       <p className="muted">{t('Same shortcuts as Microsoft Office. Press F1 anywhere to open this list.')}</p>
@@ -2038,7 +2042,7 @@ function DocWindow({ patchDoc, onSavedAs, onPdfCopy, doc, active, qatEl, onEdit,
     listSignatures(data).then(async (list) => {
       if (!alive) return;
       setSigs(list);
-      if (!list.length || !canTokenSign()) return;
+      if (!list.length || !canVerifySign()) return;
       for (let i = 0; i < list.length; i++) {
         const r = await verifySignature(list[i]).catch(() => null);
         if (!alive) return;
@@ -2279,7 +2283,7 @@ function DocWindow({ patchDoc, onSavedAs, onPdfCopy, doc, active, qatEl, onEdit,
               const v = ver[i];
               const who = v?.signer || sg.name || t('Unknown signer');
               const when = (v?.time ? new Date(v.time) : sg.date)?.toLocaleString(dateLocale);
-              const st = v === undefined ? (canTokenSign() ? ['', t('checking…')] : ['', ''])
+              const st = v === undefined ? (canVerifySign() ? ['', t('checking…')] : ['', ''])
                 : v === null ? ['sig-warn', t('cannot verify')]
                 : !v.valid ? ['sig-bad', t('INVALID – the file was changed')]
                 : v.trusted ? ['sig-ok', t('valid')] : ['sig-warn', t('valid, certificate not trusted on this PC')];

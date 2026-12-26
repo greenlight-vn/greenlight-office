@@ -210,7 +210,37 @@ function formatAutoNum(type, n) {
   return type.endsWith('ParenR') ? `${ch}) ` : `${ch}. `;
 }
 
-export function readParagraphs(body, o, pt, oneFn, allFn, rgb) {
+/** Phông của giao diện (theme): chữ không ghi phông, hoặc ghi "+mn-lt" / "+mj-lt", lấy phông ở đây */
+export function readThemeFonts(theme) {
+  const face = (k) => direct(one(one(theme, 'fontScheme'), k), 'latin')?.getAttribute('typeface') || 'Arial';
+  return { major: face('majorFont'), minor: face('minorFont') };
+}
+const faceOf = (name, fonts) => (/^\+mj-/.test(name || '') ? fonts.major : /^\+mn-/.test(name || '') ? fonts.minor : name);
+
+/** Phông và cỡ chữ mà một khung chữ thừa hưởng khi chữ không tự ghi: lần lượt từ khung đó, khung cùng loại ở bố cục, ở trang cái,
+    rồi kiểu chữ chung. Trả về hàm (cấp đoạn 0..8) => { face, sz } */
+function inheritText(node, layoutPh, { masterDoc, pres, fonts }) {
+  const ph = one(node, 'ph'), kindOf = (p) => {
+    const t = p?.getAttribute('type') || 'body';
+    return /title/i.test(t) ? 'title' : /^(dt|ftr|sldNum)$/.test(t) ? t : 'body';
+  };
+  const kind = ph && kindOf(ph.getAttribute('type') ? ph : one(layoutPh || null, 'ph') || ph);
+  const masterPh = ph && all(masterDoc, 'sp').find((p) => one(p, 'ph') && kindOf(one(p, 'ph')) === kind);
+  const own = (n) => direct(direct(n, 'txBody'), 'lstStyle');
+  const tx = one(masterDoc, 'txStyles'), other = direct(tx, 'otherStyle');
+  const ref = direct(direct(node, 'style'), 'fontRef')?.getAttribute('idx');
+  const chain = ph
+    ? [own(node), own(layoutPh), own(masterPh), direct(tx, kind === 'title' ? 'titleStyle' : kind === 'body' ? 'bodyStyle' : 'otherStyle')]
+    : [own(node), one(pres, 'defaultTextStyle'), other];
+  return (lvl) => {
+    const defs = chain.map((n) => direct(direct(n, `lvl${lvl + 1}pPr`), 'defRPr'));
+    const sz = Number(defs.find((d) => d?.getAttribute('sz'))?.getAttribute('sz')) || 1800;
+    const at = ref && ref !== 'none' && !direct(defs[0], 'latin') ? (ref === 'major' ? '+mj-lt' : '+mn-lt') : defs.map((d) => direct(d, 'latin')?.getAttribute('typeface')).find(Boolean);
+    return { sz, face: faceOf(at || (kind === 'title' ? '+mj-lt' : '+mn-lt'), fonts) };
+  };
+}
+
+export function readParagraphs(body, o, pt, oneFn, allFn, rgb, inherit, fonts) {
   const prop = oneFn(body, 'bodyPr');
   const scale = Number(oneFn(prop, 'normAutofit')?.getAttribute('fontScale') ?? 100000) / 100000;
   const get = (n, k, f) => Number(n?.getAttribute(k) ?? f);
@@ -240,10 +270,10 @@ export function readParagraphs(body, o, pt, oneFn, allFn, rgb) {
       const ch = buChar.getAttribute('char') || '•';
       bullet = ch + ' ';
     }
-    const runs = [];
+    const runs = [], base = inherit?.(lvl);
     for (const node of p.children) {
       if (!['r', 'fld', 'br'].includes(node.localName)) continue;
-      const r = direct(node, 'rPr') || def;
+      const own = direct(node, 'rPr'), r = own || def, face = oneFn(own || (base ? null : def), 'latin')?.getAttribute('typeface');
       const rawText = node.localName === 'br' ? '\n' : oneFn(node, 't')?.textContent || '';
       const value = rawText
         .replace(/[\uF0E8\uF0E0\uF0F0]/g, '➔')
@@ -254,13 +284,13 @@ export function readParagraphs(body, o, pt, oneFn, allFn, rgb) {
       const highlight = hl ? rgb(hl) : null;
       runs.push({
         value,
-        size: (get(r, 'sz', get(def, 'sz', (o.size * 100) / pt)) * pt * scale) / 100,
+        size: (get(base ? own : r, 'sz', base ? base.sz : get(def, 'sz', (o.size * 100) / pt)) * pt * scale) / 100,
         color: rgb(r) || o.color,
         bold: get(r, 'b', get(def, 'b', 0)) === 1,
         italic: get(r, 'i', 0) === 1,
         underline: r?.getAttribute('u') === 'sng',
         ...(/^(sng|dbl)Strike$/.test(r?.getAttribute('strike') || '') ? { strike: true } : {}),
-        font: typeface(oneFn(r, 'latin')?.getAttribute('typeface') || o.font),
+        font: typeface((fonts ? faceOf(face, fonts) : face) || base?.face || o.font),
         ...(highlight ? { highlight } : {}),
       });
     }
@@ -762,7 +792,7 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
           head: direct(tbl, 'tblPr')?.getAttribute('firstRow') === '1' || Boolean(fill),
           color: (fill && rgb(fill)) || '#4472c4',
           size: (sz * pt) / 100,
-          ...(face && !face.startsWith('+') ? { font: face } : {}),
+          font: typeface(faceOf(face || '+mn-lt', ctx.fonts)),
           ...(ctx.isMaster ? { master: true } : {}),
         });
         continue;
@@ -951,9 +981,10 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
             r?.getAttribute('b') === '1',
           );
           o.italic = r?.getAttribute('i') === '1';
-          o.font = typeface(one(r, 'latin')?.getAttribute('typeface') || 'Arial');
+          const inherit = inheritText(node, inherited, ctx);
+          o.font = typeface(faceOf(one(r, 'latin')?.getAttribute('typeface'), ctx.fonts) || inherit(0).face);
           o.align = { ctr: 'center', r: 'right' }[one(body, 'pPr')?.getAttribute('algn')] || 'left';
-          readParagraphs(body, o, pt, one, all, rgb);
+          readParagraphs(body, o, pt, one, all, rgb, inherit, ctx.fonts);
           if (spid) o.sourceId = spid;
           // Không có nền và viền thì hiệu ứng của hình là hiệu ứng của chữ
           if (out.length === boxesBefore) Object.assign(o, effects);
@@ -1088,6 +1119,9 @@ export async function readPptx(data, { layout, shape, text, summary, view = fals
       mapH: (v) => v * sy,
       groupSpids: [],
       isMaster: false,
+      masterDoc,
+      pres,
+      fonts: readThemeFonts(themePath ? await xml(themePath) : null),
     };
 
     const showMaster = doc?.documentElement?.getAttribute('showMasterSp') !== '0';

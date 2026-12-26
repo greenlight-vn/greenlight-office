@@ -15,6 +15,8 @@
 //   GET  sdkjs/common/AllFonts.js   -> danh sách phông dạng web
 //   GET  <còn lại>                  -> tệp tĩnh trong <root>/editors (web-apps, sdkjs, gl)
 //
+// Vỏ Linux (linux/main.mjs) dùng thẳng tệp này qua answer(), không mở cổng mạng nào.
+//
 // App GreenLight có thể nằm ở nguồn (origin) khác với trình soạn, nên mọi trả lời đều kèm
 // Access-Control-Allow-Origin: * và app chỉ gửi yêu cầu "đơn giản" (POST không kèm tiêu đề riêng).
 import { createReadStream, existsSync, promises as fs, readFileSync, statSync } from 'node:fs';
@@ -39,16 +41,19 @@ const FONT_KEY = [0xA0, 0x66, 0xD6, 0x20, 0x14, 0x96, 0x47, 0xFA, 0x95, 0x69, 0x
 
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export function createOnlyoffice({ root, cacheDir = path.join(os.tmpdir(), 'gl-onlyoffice'), glDir, log = () => {} }) {
+/**
+ * fontsDir: nơi giữ danh sách phông đã lập (mặc định <cacheDir>/fonts). bundledFonts: thư mục phông đi kèm app
+ * (mặc định <root>/fonts); đổi khi <root> nằm ở chỗ mỗi lần chạy một khác (AppImage), vì danh sách phông ghi đường dẫn tuyệt đối.
+ */
+export function createOnlyoffice({ root, cacheDir = path.join(os.tmpdir(), 'gl-onlyoffice'), fontsDir = path.join(cacheDir, 'fonts'), bundledFonts = path.join(root, 'fonts'), glDir, log = () => {} }) {
   const editors = path.join(root, 'editors');
   // Khi phát triển: lấy gl/shim.js thẳng từ mã nguồn để sửa xong là thấy ngay
   glDir ??= path.join(editors, 'gl');
   const converterDir = path.join(root, 'converter');
   const x2t = path.join(converterDir, process.platform === 'win32' ? 'x2t.exe' : 'x2t');
   const docsDir = path.join(cacheDir, 'docs');
-  const fontsDir = path.join(cacheDir, 'fonts');
   // Phông đi kèm app (onlyoffice/fonts.json -> <root>/fonts) + thư mục thêm khi thử (GL_OO_FONTS, cách nhau bằng dấu :)
-  const extraFontDirs = [path.join(root, 'fonts'), ...(process.env.GL_OO_FONTS || '').split(path.delimiter)].filter((d) => d && existsSync(d));
+  const extraFontDirs = [bundledFonts, ...(process.env.GL_OO_FONTS || '').split(path.delimiter)].filter((d) => d && existsSync(d));
   const version = (() => {
     try { return JSON.parse(readFileSync(path.join(root, 'version.json'), 'utf8')); } catch { return {}; }
   })();
@@ -58,7 +63,9 @@ export function createOnlyoffice({ root, cacheDir = path.join(os.tmpdir(), 'gl-o
 
   function runX2t(args, cwd = converterDir) {
     return new Promise((resolve, reject) => {
-      execFile(x2t, args, { cwd, timeout: 180_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+      // Linux: x2t dừng hẳn (không mở được .rtf) khi biến LANG trỏ tới ngôn ngữ chưa cài trên máy, nên luôn chạy nó với ngôn ngữ C
+      const env = process.platform === 'win32' ? process.env : { ...process.env, LC_ALL: 'C' };
+      execFile(x2t, args, { cwd, env, timeout: 180_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) reject(new Error(`x2t ${args[0]}: ${err.message}\n${stderr || stdout || ''}`.trim()));
         else resolve(stdout);
       });
@@ -263,8 +270,15 @@ ${net ? '' : NO_NETWORK}${SAFE_OPTIONS}${extra}</TaskQueueDataConvert>`);
   ];
 
   async function handle(req, res) {
+    const r = await answer(req);
+    return r ? send(res, r) : false;
+  }
+
+  /** Trả lời một yêu cầu: { status, headers, body | stream }, hoặc null nếu địa chỉ không thuộc /onlyoffice/. Không ném lỗi.
+   *  req: yêu cầu của node:http, hoặc { url, method, headers, body: Buffer } (vỏ Linux). */
+  async function answer(req) {
     const url = new URL(req.url, 'http://localhost');
-    if (!url.pathname.startsWith(BASE)) return false;
+    if (!url.pathname.startsWith(BASE)) return null;
     // api.js gắn tiền tố phiên bản (/onlyoffice/10.0.0-169/web-apps/...) để trình duyệt lưu đệm theo phiên bản: bỏ đi khi tìm tệp
     const raw = url.pathname.slice(BASE.length);
     const rel = raw.replace(/^\d+\.\d+\.\d+-[\w.]+\//, '');
@@ -274,28 +288,28 @@ ${net ? '' : NO_NETWORK}${SAFE_OPTIONS}${extra}</TaskQueueDataConvert>`);
     // Trang .html để nguyên: fetch.mjs chèn gl/shim.js vào đó, đổi cách chèn là phải thấy ngay
     const still = (r) => { staticServed++; if (versioned && !rel.endsWith('.html')) r.headers['Cache-Control'] = STATIC_CACHE; return r; };
     try {
-      if (req.method === 'OPTIONS') return send(res, { status: 204, headers: { 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': '*', 'Access-Control-Max-Age': '86400' }, body: Buffer.alloc(0) });
+      if (req.method === 'OPTIONS') return cors({ status: 204, headers: { 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': '*', 'Access-Control-Max-Age': '86400' }, body: Buffer.alloc(0) });
       for (const [method, re, fn] of handlers) {
         const m = re.exec(rel);
-        if (m && req.method === method) return send(res, await fn(req, url, m.slice(1)));
+        if (m && req.method === method) return cors(await fn(req, url, m.slice(1)));
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw httpError(404, 'not found');
       if (rel.startsWith('gl/')) {
         const p = path.resolve(glDir, ...decodeURIComponent(rel.slice(3)).split('/'));
-        if (p.startsWith(path.resolve(glDir) + path.sep) && existsSync(p)) return send(res, file(p));
+        if (p.startsWith(path.resolve(glDir) + path.sep) && existsSync(p)) return cors(file(p));
       }
       // Tệp tĩnh của trình soạn
       const p = path.resolve(editors, ...decodeURIComponent(rel).split('/'));
       if (!p.startsWith(editors + path.sep)) throw httpError(400, 'bad path');
-      return send(res, still(file(p)));
+      return cors(still(file(p)));
     } catch (e) {
       const status = e.status || 500;
       if (status >= 500) log(`ONLYOFFICE lỗi ${rel}: ${e.message}`);
-      return send(res, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: Buffer.from(e.message || 'error') });
+      return cors({ status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: Buffer.from(e.message || 'error') });
     }
   }
 
-  return { handle, getFonts, convert, root };
+  return { handle, answer, getFonts, convert, root };
 }
 
 /** Tên tệp an toàn để ghi vào thư mục làm việc (không dấu gạch chéo, không ký tự Windows cấm). */
@@ -311,13 +325,16 @@ function file(p, type) {
   if (!st.isFile()) throw httpError(404, 'not found');
   return { status: 200, headers: { 'Content-Type': type || MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Content-Length': String(st.size) }, stream: p };
 }
+/** App GreenLight ở nguồn (origin) khác với trình soạn */
+const cors = (r) => ({ ...r, headers: { 'Access-Control-Allow-Origin': '*', ...r.headers } });
 function send(res, r) {
-  res.writeHead(r.status, { 'Access-Control-Allow-Origin': '*', ...r.headers });
+  res.writeHead(r.status, r.headers);
   if (r.stream) createReadStream(r.stream).pipe(res);
   else res.end(r.body);
   return true;
 }
 function readBody(req) {
+  if (Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
   return new Promise((resolve, reject) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));

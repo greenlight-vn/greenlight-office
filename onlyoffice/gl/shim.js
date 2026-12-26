@@ -163,7 +163,7 @@
 
   Socket.prototype.openDocument = function () {
     var self = this, id = this.st.docId;
-    notifyHost('opening'); // app biết khung dựng sẵn đã nhận tài liệu
+    notifyHost('opening', { id: id }); // app biết khung dựng sẵn đã nhận tài liệu nào
     getJson(BASE + 'gl/doc/' + encodeURIComponent(id) + '/files').then(function (files) {
       self.reply({ type: 'documentOpen', data: { type: 'open', status: 'ok', data: files, openedAt: Date.now() } });
     }, function (e) {
@@ -836,6 +836,63 @@
     });
   };
 
+  /* ---------- Thay trang trắng của khung dựng sẵn bằng tài liệu thật ---------- */
+  // Khung dựng sẵn (app/src/ooFrames.ts) đã mở một trang trắng nên thanh công cụ, phông chữ... đều sẵn sàng. Tài liệu thật thay vào bằng
+  // đúng hàm mà ONLYOFFICE dùng khi tệp trên máy chủ có bản mới (refreshFile, từ bản 9.0): giữ giao diện, đóng tài liệu cũ, mở ổ cắm
+  // mới. Hàm đó giữ định dạng và quyền của tài liệu trước, nên đổi hai thứ này trước khi gọi. Nó cũng không báo lại onDocumentReady
+  // (giao diện chỉ báo một lần), nên tự báo 'swapped' khi nội dung đã hiện.
+  function swap(doc) {
+    var tries = 0;
+    (function start() {
+      var ui = window.DE && window.DE.getController('Toolbar');
+      // Trang trắng vừa hiện: giao diện còn tạo nốt các nút trong khoảng 50 ms (sự kiện document:ready), chờ xong mới thay
+      if (!(ui && ui._isDocReady) && ++tries < 250) { setTimeout(start, 20); return; }
+      try {
+        var a = api(), main = window.DE.getController('Main');
+        var shown = function () {
+          if (!current || current.st.docId !== doc.key) return;
+          a.asc_unregisterCallback('asc_onDocumentContentReady', shown);
+          perDocument(a, main);
+          notifyHost('swapped', { id: doc.key });
+        };
+        a.asc_registerCallback('asc_onDocumentContentReady', shown);
+        main.document = doc;
+        main.onRefreshFile({ document: doc });
+      } catch (err) {
+        console.error('[gl-oo] swap', err);
+        notifyHost('swapfail', { id: doc && doc.key, error: String((err && err.message) || err) });
+      }
+    })();
+  }
+  // Những thứ giao diện chỉ đọc một lần lúc tài liệu đầu tiên hiện ra (app:ready, document:ready): đọc lại cho tài liệu vừa thay vào
+  function perDocument(a, main) {
+    var each = [
+      // Tài liệu được bảo vệ (chỉ đọc, chỉ nhận xét, chỉ điền biểu mẫu...): khoá nút và báo cho người dùng
+      function () {
+        var protection = window.DE.getController('DocProtection');
+        protection.onChangeProtectDocument();
+        protection.onAppReady(main.appOptions);
+      },
+      // Theo dõi thay đổi đang bật, tài liệu có sẵn các thay đổi chưa duyệt
+      function () {
+        var review = window.DE.getController('Common.Controllers.ReviewChanges');
+        review.onApiTrackRevisionsChange(a.asc_GetLocalTrackRevisions(), a.asc_GetGlobalTrackRevisions());
+        review.view.markChanges(!!a.asc_HaveRevisionsChanges());
+        var bar = window.DE.getController('Statusbar');
+        if (a.asc_IsTrackRevisions() && !window.Common.localStorage.getBool('de-hidden-status') && !window.Common.localStorage.getBool('de-track-changes-tip')) {
+          bar.changesTooltip = bar.changesTooltip || bar.createChangesTip(bar.textTrackChanges, 'de-track-changes-tip');
+          bar.hideTips();
+          bar.changesTooltip.show();
+        }
+      },
+      // Nhận xét có sẵn trong tệp không phải nhận xét người khác vừa thêm: bỏ chấm "có nhận xét mới" ở thanh trái
+      function () { window.DE.getController('LeftMenu').leftMenu.btnComments.$el.removeClass('notify'); },
+      // Chữ ký số trong tệp
+      function () { var s = window.DE.getController('RightMenu').rightmenu.signatureSettings; if (s) s.onDocumentReady(); },
+    ];
+    for (var i = 0; i < each.length; i++) { try { each[i](); } catch (err) { console.error('[gl-oo] swap', i, err); } }
+  }
+
   // Lệnh từ app: Hoàn tác / Làm lại trên thanh Truy nhập Nhanh, và các lệnh của Trợ lý AI (có trả lời)
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || !e.data || typeof e.data.glHost !== 'string') return;
@@ -851,6 +908,7 @@
       return;
     }
     if (d.glHost === 'flush') { flush(function (state) { notifyHost('flushed', { id: d.id, state: state }); }); return; }
+    if (d.glHost === 'swap') { swap(d.doc); return; }
     if (!a) return;
     try {
       if (d.glHost === 'undo') a.Undo();

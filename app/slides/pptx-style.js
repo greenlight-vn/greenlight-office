@@ -1,7 +1,7 @@
 // Ghi kiểu dáng (màu, độ mờ, chuyển màu, viền, hiệu ứng, chỉnh ảnh, vị trí) thẳng vào XML của trang chiếu PPTX. Dùng cho:
 // 1. bản xuất mới: PptxGenJS không ghi được chuyển màu, độ mờ của viền, viền mềm, phản chiếu, cắt ảnh, đổi màu ảnh…
 // 2. tệp gốc: chỉ sửa đúng thuộc tính người dùng vừa đổi, phần còn lại của tệp (hiệu ứng, bố cục, đối tượng khác) giữ nguyên.
-import { SHADOWS, REFLECT, parseGrad, parseDuo, isHex, clamp } from './style.js';
+import { SHADOWS, REFLECT, parseGrad, parseDuo, isHex, clamp, matchText, spliceRuns } from './style.js';
 
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
@@ -157,6 +157,7 @@ export function finishItem(node, o) {
   // Chữ nghệ thuật dùng bóng, phát sáng riêng của chữ
   if (o.shadow || o.glow || o.soft || o.reflect) setEffects(spPr, o, EMU);
   const body = kid(node, 'txBody');
+  if (o.type === 'text' && body && o.paragraphs) writeRuns(body, o);
   if (o.type === 'text' && body && o.opacity != null && o.opacity < 1) setTextAlpha(body, o.opacity, o.color);
 }
 /** Gộp hộp chữ vào hình nằm ngay dưới nó: PowerPoint coi là một hình có chữ */
@@ -237,6 +238,33 @@ function patchRun(rPr, r, keys, pt) {
     for (const k of ['cs', 'latin']) place(rPr, make(doc, k, { typeface: r.font }), ['ln', ...FILLS, 'effectLst', 'effectDag', 'highlight', 'uLnTx', 'uLn', 'uFillTx', 'uFill']);
   }
 }
+/** Viết lại các đoạn chữ của hộp chữ vừa xuất theo từng mẩu (PptxGenJS chỉ được giao chữ thường, một phông cho cả hộp) */
+function writeRuns(body, o) {
+  const doc = body.ownerDocument, ps = [...body.children].filter((c) => c.localName === 'p');
+  const tplRun = all(body, 'r')[0], tplP = tplRun?.parentNode;
+  if (!tplRun || o.paragraphs.map((p) => p.runs.map((r) => r.value).join('')).join('\n') !== o.value) return;
+  const next = o.paragraphs.map((para) => {
+    const p = tplP.cloneNode(false), pPr = kid(tplP, 'pPr')?.cloneNode(true), end = kid(tplP, 'endParaRPr')?.cloneNode(true);
+    if (pPr) {
+      pPr.setAttribute('algn', { center: 'ctr', right: 'r', justify: 'just' }[para.align || o.align] || 'l');
+      p.append(pPr);
+    }
+    for (const r of para.runs) {
+      const n = tplRun.cloneNode(true), rPr = kid(n, 'rPr');
+      patchRun(rPr, r, RUN, 4 / 3);
+      drop(rPr, ['highlight']);
+      if (isHex(r.highlight)) place(rPr, make(doc, 'highlight', {}, [color(doc, r.highlight)]), ['ln', ...FILLS, 'effectLst', 'effectDag']);
+      if (r.value === '\n') { p.append(make(doc, 'br', {}, [rPr])); continue; }
+      kid(n, 't').textContent = r.value;
+      p.append(n);
+    }
+    const last = para.runs.at(-1) || o;
+    if (end) { if (last.size) end.setAttribute('sz', String(Math.round(last.size * 75))); p.append(end); }
+    return p;
+  });
+  ps.forEach((p) => p.remove());
+  body.append(...next);
+}
 function patchText(body, o, keys, before, pt) {
   const doc = body.ownerDocument, ps = [...body.children].filter((c) => c.localName === 'p');
   const old = before && o.paragraphs ? JSON.parse(before) : null;
@@ -261,6 +289,33 @@ function patchText(body, o, keys, before, pt) {
     }
   });
   if (keys.includes('anchor')) kid(body, 'bodyPr')?.setAttribute('anchor', o.anchor || 't');
+}
+
+/** Ghi chữ mới của một hộp chữ vào trang gốc, chỉ động tới đoạn và mẩu chữ đã sửa; `before`: JSON các đoạn chữ lúc mở */
+export function patchValue(body, value, before) {
+  const doc = body.ownerDocument, old = JSON.parse(before), ps = all(body, 'p');
+  const runsOf = (p) => [...p.children].filter((c) => ['r', 'fld', 'br'].includes(c.localName));
+  const first = ps.flatMap(runsOf).find((n) => n.localName === 'r' && kid(n, 't'));
+  if (!first || old.length !== ps.length) return false;
+  const plain = (from, text) => {
+    const n = make(doc, 'r'), rPr = kid(from, 'rPr')?.cloneNode(true), t = make(doc, 't');
+    t.textContent = text;
+    n.append(...(rPr ? [rPr] : []), t);
+    return n;
+  };
+  const next = matchText(old.map((p) => p.runs.map((r) => r.value).join('')), value).map((u) => {
+    const p = ps[u.from].cloneNode(true);
+    if (u.same) return p;
+    const nodes = runsOf(p), was = old[u.from].runs.map((r) => r.value), now = !u.fresh && was.length === nodes.length && spliceRuns(was, u.text);
+    if (now) nodes.forEach((n, i) => { if (!now[i]) n.remove(); else if (now[i] !== was[i]) n.replaceWith(plain(n, now[i])); });
+    if (now && now.some(Boolean)) return p;
+    nodes.forEach((n) => n.remove());
+    if (u.text) p.insertBefore(plain(nodes.findLast((n) => n.localName === 'r') || first, u.text), kid(p, 'endParaRPr'));
+    return p;
+  });
+  ps.forEach((p) => p.remove());
+  body.append(...next);
+  return true;
 }
 
 /** Ghi các thuộc tính đã đổi (`keys`) của một đối tượng vào trang gốc; false nếu không tìm thấy đúng đối tượng.
