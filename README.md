@@ -2,9 +2,11 @@
 
 GreenLight Office là bộ ứng dụng văn phòng miễn phí, mã nguồn mở, hỗ trợ làm việc với Word, Excel, PowerPoint và PDF.
 
-**Phiên bản mã nguồn ứng dụng:** 1.4.48.
+**Phiên bản mã nguồn ứng dụng:** 1.4.51.
 
-**Tải về:** Windows, Linux (.deb, .rpm, AppImage), Android và iOS tại https://office.greenlight.com.vn/#download. Gói Linux cũng nằm ở mục [Releases](https://github.com/greenlight-vn/greenlight-office/releases).
+**Tải về:** Windows, Linux (.deb, .rpm, AppImage), Android và iOS tại https://office.greenlight.com.vn/#download.
+
+**Mã nguồn:** https://github.com/greenlight-vn/greenlight-office
 
 ## Mã nguồn và cấu trúc
 
@@ -57,4 +59,4 @@ node linux/build.mjs
 
 Ba gói cài nằm tại `linux/dist/`. Chi tiết: [linux/README.md](linux/README.md).
 
-Mã nguồn này ứng với bản 1.4.48 (tháng 12/2026): bản Linux đầu tiên và bản thử nghiệm cho Windows. Bản Windows ổn định 1.4.47 ứng với commit `c55bafc`. So với kho nội bộ, giao diện quản trị và phần máy chủ (cùng các bài thử cần tới chúng) được tách riêng, liên kết mã nguồn trỏ về kho này. Bản dành cho di động giữ phiên bản 1.4.36+9. Việc tự dựng ứng dụng không cấp quyền quản lý dịch vụ GreenLight.
+Mã nguồn này ứng với bản 1.4.51 cho Windows và Linux (tháng 12/2026). Các bản trước: 1.4.48 ứng với commit `7922377`, 1.4.47 ứng với commit `c55bafc`. So với kho nội bộ, giao diện quản trị và phần máy chủ (cùng các bài thử cần tới chúng) được tách riêng, liên kết mã nguồn trỏ về kho này. Bản dành cho di động giữ phiên bản 1.4.36+9. Việc tự dựng ứng dụng không cấp quyền quản lý dịch vụ GreenLight.
