@@ -3,6 +3,7 @@ import { fitWidth } from './mobileGesture';
 import { PdfTools, pdfLabels, rotatedPdf } from './PdfTools';
 import { setUserName } from './user';
 import { ping, deviceId, deviceCode } from './device';
+import { GOV_TEMPLATES, type GovTemplate } from './govList';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, lazy, Suspense, Component, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ACCEPT, KIND_META, formatOf, type FormatInfo } from './formats';
@@ -323,6 +324,18 @@ export default function App() {
     ping('open', kind === 'writer' ? 'new-doc' : kind === 'slides' ? 'new-presentation' : kind === 'archive' ? 'new-archive' : 'new-sheet');
   }, []);
 
+  /** Mẫu văn bản hành chính: mở thành tài liệu mới chưa lưu (bấm Lưu mới hỏi nơi lưu) */
+  const newFromTemplate = useCallback(async (tpl: GovTemplate) => {
+    if (!mobileHas('create')) return;
+    try {
+      const data = await (await import('./govTemplates')).buildGovTemplate(tpl.id);
+      const name = `${t(tpl.label)} ${newCounter++}.docx`, id = `new:${name}:${Date.now()}`;
+      setDocs((d) => [...d, { id, name, fmt: formatOf(name)!, data, mode: 'edit', seq: nextSeq() }]);
+      setActive(id);
+      ping('open', 'new-doc');
+    } catch (e) { flash(String((e as Error).message || e)); }
+  }, [flash]);
+
   const activeRef = useRef(active);
   activeRef.current = active;
   const closeRef = useRef<(id: string) => void>(() => {});
@@ -497,7 +510,7 @@ export default function App() {
   const title = cur ? `${cur.name} - ${t(KIND_META[cur.fmt.kind].name)}` : 'GreenLight Office';
   useEffect(() => { document.title = title; }, [title]);
 
-  const shared = { recent, onRecent: openRecent, onNew: newDoc, onOpen: openDialog, onLang: changeLang,
+  const shared = { recent, onRecent: openRecent, onNew: newDoc, onTemplate: newFromTemplate, onOpen: openDialog, onLang: changeLang,
     onRemoveRecent: async (r: RecentItem) => { await removeRecent(r.id); setRecent(listRecent()); } };
 
   return (
@@ -651,7 +664,7 @@ export default function App() {
 }
 
 export type Shared = {
-  recent: RecentItem[]; onRecent: (r: RecentItem) => void; onNew: (k: 'writer' | 'sheets' | 'slides' | 'archive') => void;
+  recent: RecentItem[]; onRecent: (r: RecentItem) => void; onNew: (k: 'writer' | 'sheets' | 'slides' | 'archive') => void; onTemplate: (tpl: GovTemplate) => void;
   onOpen: () => void; onLang: (l: Lang) => void; onRemoveRecent: (r: RecentItem) => void;
 };
 
@@ -784,7 +797,7 @@ function RecentPage({ recent, onRecent, onRemoveRecent }: Shared) {
   );
 }
 
-function NewPage({ onNew, onOpen }: Shared) {
+function NewPage({ onNew, onTemplate, onOpen }: Shared) {
   return (
     <>
       <h1>{t('New')}</h1>
@@ -801,6 +814,20 @@ function NewPage({ onNew, onOpen }: Shared) {
           <div className="tile-paper open"><Icon n="open" s={36} /></div>
           <div className="tile-label">{t('Open a file…')}</div>
         </div>
+      </div>
+      <h2 className="bs-h2 new-h2">{t('Administrative Documents')} <small>{t('Layout under Decree 30/2020/NĐ-CP')}</small></h2>
+      <div className="new-tiles">
+        {GOV_TEMPLATES.map((g) => (
+          <div key={g.id} className="tile" title={t(g.hint)} onClick={() => onTemplate(g)}>
+            <div className="tile-paper doc" style={{ borderTopColor: KIND_META.writer.color }} aria-hidden="true">
+              <div className="tp-head"><i /><i /></div>
+              <b>{g.title}</b>
+              <div className="tp-text"><i /><i /><i /><i /><i /></div>
+              <div className="tp-sign"><i /></div>
+            </div>
+            <div className="tile-label">{t(g.label)}</div>
+          </div>
+        ))}
       </div>
     </>
   );
@@ -838,8 +865,9 @@ function AboutBox() {
     setLegal({ kind, text: '…' });
     try { const r = await fetch(file); setLegal({ kind, text: r.ok ? await r.text() : '—' }); } catch { setLegal({ kind, text: '—' }); }
   };
+  // Phiên bản lõi ONLYOFFICE; '' = bản này không có lõi (trình duyệt, điện thoại); null = đang dò
   const [oo, setOo] = useState<string | null>(null);
-  useEffect(() => { void ooInfo().then((i) => i && setOo([i.version, i.build].filter(Boolean).join('.'))); }, []);
+  useEffect(() => { void ooInfo().then((i) => setOo(i ? [i.version, i.build].filter(Boolean).join('.') : '')); }, []);
   const check = async () => {
     setChecking(true); setUpd('');
     try {
@@ -861,7 +889,7 @@ function AboutBox() {
     [t('License'), t('GNU AGPL v3 (free and open-source software)')],
     [t('Source code'), <a key="src" href={SOURCE_URL} target="_blank" rel="noreferrer">{SOURCE_URL}</a>],
     [t('Server'), getServer()],
-    ...(oo ? [[t('Document engine'), `ONLYOFFICE Docs ${oo}`] as [string, ReactNode]] : []),
+    ...(oo != null ? [[t('Document engine'), oo ? `ONLYOFFICE Docs ${oo}` : t('GreenLight editor (TipTap, Univer)')] as [string, ReactNode]] : []),
   ];
   return (
     <section className="opt about-box">
@@ -889,19 +917,19 @@ function AboutBox() {
             {IS_DESKTOP && <button className="btn" onClick={check} disabled={checking}>⟳ {checking ? t('Checking…') : t('Check for updates')}</button>}
             {upd && <span className="muted">{upd}</span>}
           </div>
-          {oo && (
+          {oo != null && (
             // Nội dung trang Giới thiệu (chữ i) của trình soạn ONLYOFFICE, nay hiện ở đây: logo gốc lấy từ chính lõi cài kèm
             // phiên bản, nhà phát triển gốc, câu ghi nhận nhãn hiệu. Từ glRev 9 trên thanh thẻ không còn logo nên đây là chỗ duy nhất ghi nhận
-            // ONLYOFFICE trong giao diện: đừng bỏ. Giấy phép của ONLYOFFICE 10.0 (Additional Terms, mục 1 đến 3) đòi nêu nguồn gốc, bản đã sửa, giấy phép.
+            // ONLYOFFICE trong giao diện: đừng bỏ. Bản không có lõi cũng hiện khung này, với câu nói rõ ONLYOFFICE nằm ở app Windows và Linux. Giấy phép của ONLYOFFICE 10.0 (Additional Terms, mục 1 đến 3) đòi nêu nguồn gốc, bản đã sửa, giấy phép.
             <div className="about-oo">
-              <img src={`${OO_BASE}web-apps/apps/common/main/resources/img/about/logo_s.svg`} alt="ONLYOFFICE" className="about-oo-logo"
-                onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('b'), { textContent: 'ONLYOFFICE', className: 'about-oo-name' })); }} />
+              {oo ? <img src={`${OO_BASE}web-apps/apps/common/main/resources/img/about/logo_s.svg`} alt="ONLYOFFICE" className="about-oo-logo"
+                onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('b'), { textContent: 'ONLYOFFICE', className: 'about-oo-name' })); }} /> : <b className="about-oo-name">ONLYOFFICE</b>}
               <div className="about-oo-info">
-                <div><b>ONLYOFFICE Docs · Document Editor</b> · {t('Version')} {oo}</div>
+                <div><b>ONLYOFFICE Docs · Document Editor</b> · {oo ? `${t('Version')} ${oo}` : t('in the Windows and Linux apps')}</div>
                 <div><b>Ascensio System SIA</b></div>
                 <div className="muted">20A-12 Ernesta Birznieka-Upisha street, Riga, Latvia, EU, LV-1050</div>
                 <div className="muted">support@onlyoffice.com · +371 633-99867 · <a href="https://www.onlyoffice.com" target="_blank" rel="noreferrer">www.onlyoffice.com</a></div>
-                <p className="muted about-copy">{t('The document editor and the file converter are based on ONLYOFFICE Docs, originally developed by Ascensio System SIA, modified by GreenLight in 2026 and used under the GNU AGPL v3 license.')} <b>ONLYOFFICE is a trademark of Ascensio System SIA.</b> {t('GreenLight Office is not the original ONLYOFFICE software and is not affiliated with or endorsed by Ascensio System SIA.')}</p>
+                <p className="muted about-copy">{oo ? '' : `${t('This version does not include ONLYOFFICE; it uses the GreenLight editor. In the Windows and Linux apps:')} `}{t('The document editor and the file converter are based on ONLYOFFICE Docs, originally developed by Ascensio System SIA, modified by GreenLight in 2026 and used under the GNU AGPL v3 license.')} <b>ONLYOFFICE is a trademark of Ascensio System SIA.</b> {t('GreenLight Office is not the original ONLYOFFICE software and is not affiliated with or endorsed by Ascensio System SIA.')}</p>
               </div>
             </div>
           )}
@@ -1101,7 +1129,7 @@ function OptionsPage({ onLang }: { onLang: (l: Lang) => void }) {
       <ConvertModeSection />
       <section className="opt">
         <h2 className="bs-h2">{t('GreenLight Server')}</h2>
-        <p className="muted">{t('Used for the AI Assistant quota, updates, and format conversion when it is set to Online or the device has no built-in converter.')} {t('Default')}: {PUBLIC_SERVER}</p>
+        <p className="muted">{t('Used for the AI Assistant quota, feedback, and format conversion when it is set to Online or the device has no built-in converter.')} {t('Default')}: {PUBLIC_SERVER}</p>
         <div className="opt-row">
           <input value={url} onChange={(e) => setUrl(e.target.value)} />
           <button className="btn primary" onClick={check}>{t('Save & test')}</button>

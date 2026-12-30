@@ -20,6 +20,9 @@ export function getServer() {
   if (s && OLD_LAN.test(s)) { localStorage.setItem(KEY, PUBLIC_SERVER); return PUBLIC_SERVER; }
   return s || (OLD_LAN.test(DEFAULT_SERVER) ? PUBLIC_SERVER : DEFAULT_SERVER);
 }
+/** Máy chủ cập nhật. App Windows chỉ cài gói từ địa chỉ mà vỏ app biết (server.txt hoặc máy chủ chính thức), nên không theo ô Máy chủ GreenLight
+ * trong Tùy chọn: ô đó khác server.txt thì trước đây luôn báo "Invalid update address". */
+export const getUpdateServer = () => (SHELL_SERVER ? (OLD_LAN.test(SHELL_SERVER) ? PUBLIC_SERVER : SHELL_SERVER) : getServer());
 export function setServer(url: string) { localStorage.setItem(KEY, url.replace(/\/+$/, '')); }
 
 /* ---------- Tùy chọn > Chuyển đổi định dạng: ngoại tuyến (mặc định) hay trực tuyến ---------- */

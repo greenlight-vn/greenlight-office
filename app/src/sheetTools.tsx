@@ -35,12 +35,12 @@ export function hidePictureButton(u: FUniver, wrap: HTMLElement) {
 /* ---------------- Thư viện hàm ---------------- */
 export const FN_LIBRARY: { k: string; label: string; fns: string[] }[] = [
   { k: 'financial', label: 'Financial', fns: ['PMT', 'IPMT', 'PPMT', 'FV', 'PV', 'NPV', 'XNPV', 'IRR', 'XIRR', 'RATE', 'NPER', 'SLN', 'DB', 'DDB'] },
-  { k: 'logical', label: 'Logical', fns: ['IF', 'IFS', 'IFERROR', 'IFNA', 'AND', 'OR', 'NOT', 'XOR', 'SWITCH'] },
-  { k: 'text', label: 'Text', fns: ['CONCAT', 'CONCATENATE', 'TEXTJOIN', 'LEFT', 'RIGHT', 'MID', 'LEN', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPLACE', 'TRIM', 'UPPER', 'LOWER', 'PROPER', 'TEXT', 'VALUE', 'REPT', 'EXACT'] },
-  { k: 'date', label: 'Date & Time', fns: ['TODAY', 'NOW', 'DATE', 'DAY', 'MONTH', 'YEAR', 'HOUR', 'MINUTE', 'SECOND', 'WEEKDAY', 'WEEKNUM', 'EDATE', 'EOMONTH', 'DATEDIF', 'DAYS', 'NETWORKDAYS', 'WORKDAY'] },
-  { k: 'lookup', label: 'Lookup & Reference', fns: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'LOOKUP', 'INDEX', 'MATCH', 'XMATCH', 'CHOOSE', 'OFFSET', 'INDIRECT', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'FILTER', 'SORT', 'UNIQUE', 'TRANSPOSE'] },
-  { k: 'math', label: 'Math & Trig', fns: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'SUBTOTAL', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'MOD', 'ABS', 'SQRT', 'POWER', 'CEILING', 'FLOOR', 'RAND', 'RANDBETWEEN', 'PI'] },
-  { k: 'statistical', label: 'Statistical', fns: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'MAX', 'MAXIFS', 'MIN', 'MINIFS', 'MEDIAN', 'MODE', 'RANK', 'LARGE', 'SMALL', 'STDEV'] },
+  { k: 'logical', label: 'Logical', fns: ['IF', 'IFS', 'IFERROR', 'IFNA', 'AND', 'OR', 'NOT', 'XOR', 'SWITCH', 'TRUE', 'FALSE', 'LET'] },
+  { k: 'text', label: 'Text', fns: ['CONCAT', 'CONCATENATE', 'TEXTJOIN', 'LEFT', 'RIGHT', 'MID', 'LEN', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPLACE', 'TRIM', 'UPPER', 'LOWER', 'PROPER', 'TEXT', 'VALUE', 'NUMBERVALUE', 'FIXED', 'REPT', 'EXACT', 'CHAR', 'CODE', 'CLEAN', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT'] },
+  { k: 'date', label: 'Date & Time', fns: ['TODAY', 'NOW', 'DATE', 'DAY', 'MONTH', 'YEAR', 'HOUR', 'MINUTE', 'SECOND', 'WEEKDAY', 'WEEKNUM', 'EDATE', 'EOMONTH', 'DATEDIF', 'DAYS', 'DAYS360', 'YEARFRAC', 'NETWORKDAYS', 'NETWORKDAYS.INTL', 'WORKDAY', 'WORKDAY.INTL', 'TIME', 'DATEVALUE', 'TIMEVALUE'] },
+  { k: 'lookup', label: 'Lookup & Reference', fns: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'LOOKUP', 'INDEX', 'MATCH', 'XMATCH', 'CHOOSE', 'OFFSET', 'INDIRECT', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'ADDRESS', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'TRANSPOSE', 'HYPERLINK'] },
+  { k: 'math', label: 'Math & Trig', fns: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'SUBTOTAL', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'MROUND', 'INT', 'TRUNC', 'CEILING', 'CEILING.MATH', 'FLOOR', 'FLOOR.MATH', 'EVEN', 'ODD', 'MOD', 'QUOTIENT', 'ABS', 'SIGN', 'SQRT', 'POWER', 'EXP', 'LN', 'LOG', 'LOG10', 'SUMSQ', 'AGGREGATE', 'GCD', 'LCM', 'FACT', 'COMBIN', 'RAND', 'RANDBETWEEN', 'PI'] },
+  { k: 'statistical', label: 'Statistical', fns: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'MAX', 'MAXIFS', 'MIN', 'MINIFS', 'MEDIAN', 'MODE', 'RANK', 'LARGE', 'SMALL', 'STDEV', 'STDEV.S', 'STDEV.P', 'VAR.S', 'QUARTILE.INC', 'PERCENTILE.INC', 'FREQUENCY', 'CORREL', 'FORECAST'] },
 ];
 const RECENT_KEY = 'gl.fx.recent';
 export function recentFunctions(): string[] {

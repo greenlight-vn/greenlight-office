@@ -161,6 +161,12 @@
 .tile.disabled { cursor: not-allowed; opacity: .55; }
 .tile-paper { height: 140px; border: 1px solid #c9c9c9; border-top: 4px solid #999; background: #fff; display: grid; place-items: center; font-size: 34px; font-weight: 700; }
 .tile-paper.open { border-top-color: var(--gl); color: var(--gl); }
+.tile-paper.doc { display: flex; flex-direction: column; align-items: stretch; padding: 9px 10px 8px; gap: 7px; font-size: 9px; line-height: 1.2; color: #1f2937; text-align: center; overflow: hidden; }
+.tile-paper.doc i { display: block; height: 2px; border-radius: 1px; background: #c3cad4; }
+.tp-head { display: flex; justify-content: space-between; } .tile-paper.doc .tp-head i { width: 34%; background: #8b95a3; } .tile-paper.doc .tp-head i + i { width: 48%; }
+.tp-text { display: flex; flex-direction: column; gap: 6px; } .tp-text i:last-child { width: 60%; }
+.tile-paper.doc .tp-sign i { width: 38%; margin: 2px 0 0 auto; background: #8b95a3; }
+.new-h2 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .tile-label { margin-top: 6px; font-size: 12px; text-align: center; }
 .tile-soon { position: absolute; top: 14px; right: 10px; font-size: 10px; background: #fff4ce; color: #7a5d00; padding: 1px 5px; }
 .recent { width: 100%; border-collapse: collapse; font-size: 12px; }

@@ -4,6 +4,8 @@
 import * as XLSX from 'xlsx';
 import { readXlsxFormat, maxDigitWidth, richDoc, cellOf, type BookFiles, isPlainRef, type SheetFormat, type AutoFilterRaw, type WorkbookName } from './xlsxStyles';
 import { decodeText, isTextSheet } from './textDecode';
+import { canonicalFormula } from './formulaText';
+import type { PageSetup } from './xlsxExtras';
 import { ColorKit, getNumfmtLocaleTag, LocaleType, numfmt, type IWorkbookData } from '@univerjs/presets';
 
 type Cell = { v?: string | number | boolean; f?: string; t?: number; s?: { n?: { pattern: string } } | string; p?: { body?: { dataStream?: string } } };
@@ -108,8 +110,25 @@ function wrappedRows(cells: Record<number, Record<number, Cell>>, rows: Record<n
   return out;
 }
 
+/** Sổ mới: phông Times New Roman 12; cột, hàng rộng cao như Excel với phông này */
+const NEW_FONT = { ff: 'Times New Roman', fs: 12 };
 export function blankWorkbook(name = 'Bảng tính'): IWorkbookData {
-  return wrap(name, [{ name: 'Trang tính1', cells: {}, merges: [], cols: {}, rows: {}, maxR: 0, maxC: 0 }]);
+  const fmt: SheetFormat = { cellStyle: new Map(), rowStyle: new Map(), colStyle: new Map(), rich: new Map(), maxR: 0, maxC: 0, cf: [], dv: [], defaultColWidth: 72, defaultRowHeight: 21 };
+  return wrap(name, [{ name: 'Trang tính1', cells: {}, merges: [], cols: {}, rows: {}, maxR: 0, maxC: 0, fmt }], {}, NEW_FONT);
+}
+/** Thiết lập trang của sổ mới: A4, lề theo Nghị định 30/2020/NĐ-CP (trên, dưới, phải 2 cm, trái 3 cm; ở đây tính bằng inch) */
+export const NEW_SHEET_PAGE: PageSetup = { paper: 9, margins: { l: 1.18, r: 0.79, t: 0.79, b: 0.79, h: 0.3, f: 0.3 } };
+
+type SheetConfig = { defaultStyle?: unknown; defaultRowHeight?: number; defaultColumnWidth?: number };
+/** Trang tính thêm vào sổ lấy phông mặc định của trang đang mở, như Excel (Univer để trống thì ra Arial 11) */
+export function installSheetDefaults(commands: { beforeCommandExecuted(fn: (c: { id: string; params?: unknown }) => void): { dispose(): void } }, current: () => SheetConfig | undefined) {
+  return commands.beforeCommandExecuted(({ id, params }) => {
+    if (id !== 'sheet.mutation.insert-sheet') return;
+    const s = (params as { sheet?: SheetConfig }).sheet, from = current();
+    if (!s || s.defaultStyle || !from?.defaultStyle) return;
+    s.defaultStyle = structuredClone(from.defaultStyle);
+    s.defaultRowHeight = from.defaultRowHeight; s.defaultColumnWidth = from.defaultColumnWidth;
+  });
 }
 
 /** SheetJS đôi khi đọc tên tác giả UTF-8 thành Latin-1 ("Nguyá»n") -> giải mã lại */
@@ -156,7 +175,7 @@ export function readWorkbook(data: ArrayBuffer, name: string, comments: CellComm
       if (x?.c?.length) for (const k of x.c) if (k.t?.trim()) notes.push({ sheet: si, r, c, author: fixMojibake(k.a || ''), text: fixMojibake(k.t.trim()) });
       if (!x || (x.v === undefined && !x.f)) continue;
       const cell: Cell = {};
-      if (x.f) cell.f = '=' + x.f;
+      if (x.f) cell.f = canonicalFormula('=' + x.f); // tệp do bản cũ lưu có thể còn =ROUND(A1;0)
       if (x.t === 'n') { cell.v = x.v as number; cell.t = T_NUMBER; }
       else if (x.t === 'b') { cell.v = x.v ? 1 : 0; cell.t = T_BOOL; }
       else if (x.t === 'e') { cell.v = x.w ?? ERR_TEXT[x.v as number] ?? '#ERR'; cell.t = T_STRING; }

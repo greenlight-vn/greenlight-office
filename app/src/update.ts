@@ -1,7 +1,7 @@
 // Cập nhật từ xa và phản hồi ẩn danh (phía ứng dụng).
 // Trên máy tính, app chạy trong vỏ GreenLightOffice.exe (WebView2): vỏ thêm "GreenLightOffice/x.y.z" vào User-Agent
 // và nhận lệnh cập nhật qua chrome.webview.postMessage, báo tiến trình ngược lại.
-import { getServer } from './converter';
+import { getServer, getUpdateServer } from './converter';
 import { lang } from './i18n';
 import { MOBILE } from './mobile';
 
@@ -59,7 +59,7 @@ export async function fetchLatest(timeoutMs = 8000): Promise<Release | null> {
     // Bộ cài trong danh sách phát hành của máy chủ là của Windows. Bản Linux có tệp riêng trên trang web (app/scripts/site.mjs sinh ra),
     // không có kênh thử nghiệm.
     const url = IS_LINUX ? '/site/linux.json' : `/api/update/latest${getChannel() === 'beta' ? '?channel=beta' : ''}`;
-    const r = await fetch(getServer() + url, { cache: 'no-store', signal: ctl.signal });
+    const r = await fetch(getUpdateServer() + url, { cache: 'no-store', signal: ctl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     return j?.version ? j : null;
@@ -94,7 +94,7 @@ export function installViaShell(rel: Release, onEvent: (e: ShellEvent) => void):
   webview.addEventListener('message', h);
   webview.postMessage(JSON.stringify({
     type: 'install-update', version: rel.version, sha256: rel.package.sha256,
-    url: new URL(rel.package.url, getServer() + '/').href,
+    url: new URL(rel.package.url, getUpdateServer() + '/').href,
   }));
   return () => webview.removeEventListener('message', h);
 }

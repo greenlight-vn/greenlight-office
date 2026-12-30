@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, dateLocale } from './i18n';
-import { getServer } from './converter';
+import { getUpdateServer } from './converter';
 import { CURRENT_VERSION, IS_LINUX, canGoBack, fetchLatest, hasUpdate, installViaShell, onAskUpdate, type Release, type ShellEvent } from './update';
 
 const RETRY_MS = 5 * 60e3;      // kiểm tra lại khi lần trước không kết nối được
@@ -112,11 +112,11 @@ export function UpdateCenter({ hasUnsaved }: { hasUnsaved: () => boolean }) {
               {phase === 'prompt' && <>
                 <span className="dlg-msg muted">{IS_LINUX ? t('Download the new version and install it over this one. Your settings are kept.') : back ? t('The app will close and reopen with the stable version. Your settings are kept.') : t('The app will close and reopen automatically.')}</span>
                 <button className="btn" onClick={later}>{t('Later')}</button>
-                {IS_LINUX ? <a className="btn primary" style={{ textDecoration: 'none' }} href={new URL(rel.package!.url, getServer() + '/').href} target="_blank" rel="noreferrer" onClick={later}>{t('Open download page')}</a>
+                {IS_LINUX ? <a className="btn primary" style={{ textDecoration: 'none' }} href={new URL(rel.package!.url, getUpdateServer() + '/').href} target="_blank" rel="noreferrer" onClick={later}>{t('Open download page')}</a>
                   : <button className="btn primary" autoFocus onClick={start}>{back ? t('Install stable version') : t('Update now')}</button>}
               </>}
               {phase === 'error' && <>
-                <a className="btn" href={rel.package ? new URL(rel.package.url, getServer() + '/').href : '#'} download>{t('Download installer')}</a>
+                <a className="btn" href={rel.package ? new URL(rel.package.url, getUpdateServer() + '/').href : '#'} download>{t('Download installer')}</a>
                 <button className="btn" onClick={later}>{t('Close')}</button>
                 <button className="btn primary" onClick={start}>{t('Try again')}</button>
               </>}

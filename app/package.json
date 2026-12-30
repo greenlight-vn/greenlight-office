@@ -1,7 +1,7 @@
 {
   "name": "app",
   "private": true,
-  "version": "1.4.51",
+  "version": "1.4.52",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -27,6 +27,7 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "@univerjs/engine-formula": "1.6.3",
     "@univerjs/preset-sheets-conditional-formatting": "^1.6.3",
     "@univerjs/preset-sheets-core": "^1.6.3",
     "@univerjs/preset-sheets-data-validation": "^1.6.3",

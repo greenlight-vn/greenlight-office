@@ -252,7 +252,7 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
 
     void (async () => {
       const { name: n0, data: d0, mode: m0 } = first.current;
-      const bytes = d0 ?? await (await import('./textfile')).textToDocx('');
+      const bytes = d0 ?? await (await import('./textfile')).newDocx();
       const fileName = sniffName(n0, bytes);
       // Đổi định dạng (x2t) và dựng khung trình soạn chạy song song; khung dựng sẵn từ trước thì chỉ còn chờ đổi định dạng
       const opening = post('gl/open?name=' + encodeURIComponent(fileName), bytes).then((r) => r.json() as Promise<{ id: string }>);

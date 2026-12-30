@@ -183,7 +183,9 @@ ${net ? '' : NO_NETWORK}${SAFE_OPTIONS}${extra}</TaskQueueDataConvert>`);
         const input = path.join(dir, `input.${ext}`), output = path.join(dir, `output.${to}`);
         await fs.writeFile(input, await readBody(req));
         const t0 = Date.now();
-        await convert({ from: input, to: output, format: FORMATS[to], tmp: path.join(dir, 'tmp') });
+        // Bảng tính sang PDF để xem, in: viết số kiểu Việt Nam (1.234,5) như trên màn hình, không thì x2t dùng kiểu Mỹ
+        const extra = to === 'pdf' && /^(xls[xm]?|ods)$/.test(ext) ? '<m_nLcid>1066</m_nLcid>\n' : '';
+        await convert({ from: input, to: output, format: FORMATS[to], tmp: path.join(dir, 'tmp'), extra });
         log(`ONLYOFFICE: đổi ${name} -> ${to} (${Date.now() - t0} ms)`);
         return { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }, body: await fs.readFile(output) };
       } finally { await fs.rm(dir, { recursive: true, force: true }); }

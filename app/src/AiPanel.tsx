@@ -240,7 +240,7 @@ TOOL_DEFS.push(
   { name: 'set_page_setup', description: 'Change paper size, orientation, margins (cm) or page numbering. Only the fields you give are changed.', input_schema: { type: 'object', properties: {
     paper: { type: 'string', enum: ['A4', 'A5', 'Letter'] }, landscape: { type: 'boolean' },
     margin_top: { type: 'number' }, margin_bottom: { type: 'number' }, margin_left: { type: 'number' }, margin_right: { type: 'number' },
-    page_numbers: { type: 'string', enum: ['none', 'header', 'footer'] }, page_number_align: { type: 'string', enum: ['left', 'center', 'right'] }, page_number_format: { type: 'string', enum: ['n', 'trang', 'n/N', 'trang/N'] } }, additionalProperties: false } },
+    page_numbers: { type: 'string', enum: ['none', 'header', 'footer'] }, page_number_align: { type: 'string', enum: ['left', 'center', 'right'] }, page_number_format: { type: 'string', enum: ['n', 'trang', 'n/N', 'trang/N'] }, page_number_skip_first: { type: 'boolean', description: 'true = no number on the first page' } }, additionalProperties: false } },
   { name: 'set_image_layout', description: 'Change a picture in the document body (count img tags in document order, starting at 1). wrap = Word Layout Options: inline (in line with text), square/tight/through (text wraps around the picture), topBottom (text only above and below; pictures at the same height stand side by side), behind/front (no wrapping). Every wrap except inline makes the picture float at a position measured like Word: side aligns it to the left/center/right of the text column, or x = px from the left edge of the text column (table cell) and y = px from the top of the paragraph that holds the picture. In <document> these are the img attributes data-wrap, data-side, data-ox, data-oy. A floating picture that does not fit in the rest of the page moves to the next page. width in px (height keeps the aspect ratio).', input_schema: { type: 'object', properties: {
     image_index: { type: 'integer' }, wrap: { type: 'string', enum: WRAP_ENUM }, side: { type: 'string', enum: ['left', 'center', 'right'] }, x: { type: 'number', description: 'px from the left edge of the text column; overrides side' }, y: { type: 'number', description: 'px from the top of the paragraph holding the picture' }, width: { type: 'number' } }, required: ['image_index'], additionalProperties: false } },
 );
@@ -262,6 +262,7 @@ export function runPageTool(page: PageApi, name: string, input: Record<string, u
       for (const k of ['top', 'bottom', 'left', 'right'] as const) { const v = Number(input[`margin_${k}`]); if (v > 0) l.margin[k] = v; }
       if (input.page_numbers) l.pageNum.pos = input.page_numbers as PageLayout['pageNum']['pos'];
       if (al(input.page_number_align)) l.pageNum.align = al(input.page_number_align)!;
+      if (typeof input.page_number_skip_first === 'boolean') l.pageNum.skipFirst = input.page_number_skip_first;
       if (input.page_number_format) l.pageNum.fmt = input.page_number_format as PageLayout['pageNum']['fmt'];
       return l;
     });

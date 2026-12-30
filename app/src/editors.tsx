@@ -6,10 +6,13 @@ import { CellSelection } from '@tiptap/pm/tables';
 import { PageGaps, pageGapsKey, posAtLine, type GapSpot } from './pageGaps';
 import { BorderMenu, DrawBar, lineCss, type BorderKind, type BorderLine, type DrawMode } from './borderMenu';
 import { TableCornerHandle, TableRowResize, dragCover, IndentTable, TableLeftEdge } from './tableHandle';
-import { createUniver, IConfigService, IS_ROW_STYLE_PRECEDE_COLUMN_STYLE, LifecycleService, LifecycleStages, LocaleType, mergeLocales, type FUniver, type Injector } from '@univerjs/presets';
-import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
+import { createUniver, ICommandService, IConfigService, IS_ROW_STYLE_PRECEDE_COLUMN_STYLE, LifecycleService, LifecycleStages, LocaleType, mergeLocales, type FUniver, type Injector } from '@univerjs/presets';
+import { BEFORE_CELL_EDIT, SheetInterceptorService, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import { patchUniverRTree } from './univerPatch';
 import { patchUniverFormulaTrigger } from './univerTriggerPatch';
+import { patchUniverFunctions } from './univerFunctionPatch';
+import { installDecimalEdit, installFormulaInput, patchUniverFormulaInput } from './formulaInput';
+import { installVnFormulaEdit, patchVnSheet } from './vnSheet';
 import sheetsViVN from '@univerjs/preset-sheets-core/locales/vi-VN';
 import sheetsEnUS from '@univerjs/preset-sheets-core/locales/en-US';
 import '@univerjs/preset-sheets-core/lib/index.css';
@@ -61,7 +64,7 @@ import Image from '@tiptap/extension-image';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
-import { blankWorkbook, readWorkbook, writeWorkbook, type CellComment } from './sheetio';
+import { blankWorkbook, installSheetDefaults, NEW_SHEET_PAGE, readWorkbook, writeWorkbook, type CellComment } from './sheetio';
 import { forgetParsed, parseSheet, type ParsedSheet } from './sheetParse';
 import { OpenProgress, clearOpenStart } from './openProgress';
 import { installFilterExtras } from './sheetFilter';
@@ -69,7 +72,7 @@ import { autoFitRows } from './sheetLayout';
 import { getUserName } from './user';
 import { UserManagerService } from '@univerjs/core';
 import {
-  applyLayout, readLayout, pageNumLabel, hfDist, type HFImg, pageNumFmtLabel, DEFAULT_LAYOUT, PAPERS, MARGIN_PRESETS, PAGE_NUM_FMTS, CM_PX,
+  applyLayout, readLayout, pageNumLabel, hfDist, type HFImg, pageNumFmtLabel, NEW_LAYOUT, PAPERS, MARGIN_PRESETS, PAGE_NUM_FMTS, CM_PX,
   type PageLayout, type PaperSize, type Align, type PageNumPos,
 } from './docxLayout';
 import { t, lang } from './i18n';
@@ -79,6 +82,7 @@ import { ParaSpace, paraSpaceKey } from './paraSpace';
 import { docxToHtml, type DocDefaults } from './docxRead';
 import { ParaMark } from './paraMark';
 import { buildDocx as htmlDocToDocx } from './docxWrite';
+import { NEW_BODY, NEW_DEFAULTS } from './textfile';
 import { Insertion, Deletion, CommentMark, TrackChanges, FindHighlight, commentsOf, trackOf, setReviewT, setFindMarks, addComment } from './review';
 import { ReviewRibbon, CommentsPane, type ReviewCtl, type Markup } from './reviewUi';
 import { pagesToPdf, type PrintPages } from './print';
@@ -165,9 +169,16 @@ export const SheetEditor = forwardRef<EditorHandle, SheetProps>(function SheetEd
 patchUniverRTree();
 // Không dừng lần tính toàn bộ khi mở tệp mỗi khi có thay đổi mới (xem univerPatch.ts)
 patchUniverFormulaTrigger();
+// Công thức gõ kiểu Việt Nam: =ROUND(A1;0), =ROUND(1234,567;2) (xem formulaInput.ts)
+patchUniverFormulaInput(lang === 'vi');
+// Số và công thức hiện, đọc theo kiểu Việt Nam: 2,5; 1.234,5; =ROUND(A1;0) (xem vnSheet.ts)
+patchVnSheet(lang === 'vi');
+patchUniverFunctions();
 
 const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedSheet }>(function SheetEditorCore({ ribbonTab = 'home', name, data, parsed, active = true, onDirty, onInfo, convert, onPrintPreview, flash, zoom, setZoom, aiOpen, onAiClose, onAiSettings }, ref) {
   const pages = useRef(new Map<string, PageSetup>()); // thiết lập trang theo id trang tính
+  const newPage = useRef(data ? undefined : NEW_SHEET_PAGE).current; // sổ mới: A4, lề theo Nghị định 30
+  const pageOf = (id: string) => pages.current.get(id) ?? newPage;
   const loading = useRef(true);
   const onInfoRef = useRef(onInfo);
   onInfoRef.current = onInfo;
@@ -232,6 +243,10 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
       // Như Excel: ô trống trong hàng có định dạng riêng lấy kiểu của hàng trước kiểu của cột
       try { injector.get(IConfigService).setConfig(IS_ROW_STYLE_PRECEDE_COLUMN_STYLE, true); } catch (e) { console.warn('row style', e); }
       univerAPI.createWorkbook(wbData);
+      const offFormula = installFormulaInput(injector.get(ICommandService), lang === 'vi');
+      const offSheetDefaults = installSheetDefaults(injector.get(ICommandService), () => univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheet().getConfig());
+      const offDecimal = installDecimalEdit(injector.get(SheetInterceptorService) as never, BEFORE_CELL_EDIT);
+      const offVnFormula = lang === 'vi' ? installVnFormulaEdit(injector.get(SheetInterceptorService) as never, BEFORE_CELL_EDIT) : () => {};
       const wb = univerAPI.getActiveWorkbook();
       // Bảng Lọc kiểu WPS: Sắp xếp theo màu, Đảo chọn, sắp danh sách theo Tên/Số lượng
       const offFilter = installFilterExtras(injector, (m) => cb.current.flash?.(m));
@@ -329,7 +344,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
       // Hủy ngoài chu kỳ render của React để tránh cảnh báo unmount đồng bộ
       disposeAll = () => {
         try { void Promise.resolve(univerAPI.executeCommand('ui.operation.close-find-dialog')).catch(() => {}); } catch { /* ignore */ }
-        sub?.dispose(); s1.dispose(); s2.dispose(); s3.dispose(); s4.dispose(); offFilter(); offKeys(); offPicButton();
+        sub?.dispose(); s1.dispose(); s2.dispose(); s3.dispose(); s4.dispose(); offFormula.dispose(); offSheetDefaults.dispose(); offDecimal(); offVnFormula(); offFilter(); offKeys(); offPicButton();
         setTimeout(() => { univer.dispose(); worker?.terminate(); }, 0);
       };
     } catch (e) { worker?.terminate(); setErr(String(e)); }
@@ -385,7 +400,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
         const pl = im.getPlacement() as unknown as { from: { row: number; rowOffset: number; column: number; columnOffset: number }; width: number; height: number };
         return { src: im.toBuilder().getSource(), col: pl.from.column, row: pl.from.row, colOff: pl.from.columnOffset, rowOff: pl.from.rowOffset, w: pl.width, h: pl.height, descr: altText.current.get(im.getId()) };
       });
-      let page = pages.current.get(id);
+      let page = pageOf(id);
       // In / PDF: luôn khổ A4, co giãn theo lựa chọn ở trang In
       if (print) {
         page = { ...page };
@@ -495,10 +510,10 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
   if (err) return <div className="error-box"><b>{t('Spreadsheet error')}</b><p>{err}</p></div>;
   const curSheet = () => api.current?.getActiveWorkbook()?.getActiveSheet();
   const pic = selPic ? curSheet()?.getImageById(selPic) ?? null : null;
-  const curPage = pages.current.get(curSheet()?.getSheetId() ?? '') ?? {};
+  const curPage = pageOf(curSheet()?.getSheetId() ?? '') ?? {};
   const setCurPage = (v: PageSetup) => { const id = curSheet()?.getSheetId(); if (id) { pages.current.set(id, v); onDirty(); bump(); } };
   // Cho công cụ AI (aiSheetMore.ts) đọc / đổi thiết lập trang của từng trang tính
-  if (api.current) registerSheetPages(api.current, { get: (id) => pages.current.get(id) ?? {}, set: (id, v) => { pages.current.set(id, v); onDirty(); bump(); } });
+  if (api.current) registerSheetPages(api.current, { get: (id) => pageOf(id) ?? {}, set: (id, v) => { pages.current.set(id, v); onDirty(); bump(); } });
   return (
     <div className="sheet-wrap" ref={hostWrap}>
       {picker.el}
@@ -518,7 +533,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
         onAlt={(v) => { altText.current.set(selPic!, v); onDirty(); }} onDirty={onDirty} flash={(m) => flash?.(m)} />}
       {pasteOpen && <PasteSpecialDialog onClose={() => setPasteOpen(false)} onPick={(o) => runPaste(api.current, o, flash)} />}
       {hfOpen && <HeaderFooterDialog sheetName={curSheet()?.getSheetName() ?? ''} fileName={name}
-        value={pages.current.get(curSheet()?.getSheetId() ?? '') ?? {}}
+        value={pageOf(curSheet()?.getSheetId() ?? '') ?? {}}
         onCancel={() => setHfOpen(false)}
         onOk={(v, all) => {
           const wb = api.current?.getActiveWorkbook();
@@ -527,7 +542,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
           for (const id of ids) {
             if (id === cur) { pages.current.set(id, v); continue; }
             // Trang tính khác: chỉ áp dụng phần chung, giữ vùng in / tiêu đề in / ngắt trang / lề riêng của trang đó
-            const own = pages.current.get(id) ?? {};
+            const own = pageOf(id) ?? {};
             pages.current.set(id, { ...own, header: v.header, footer: v.footer, differentFirst: v.differentFirst, landscape: v.landscape, fit: v.fit, fitWidth: v.fitWidth, fitW: v.fitW, fitH: v.fitH, scale: v.scale, gridlines: v.gridlines, centerH: v.centerH });
           }
           setHfOpen(false); onDirty(); bump();
@@ -543,8 +558,6 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
 /* ======================= GreenLight Văn bản (TipTap) ======================= */
 const FONTS = ['Calibri', 'Cambria', 'Times New Roman', 'Arial', 'Tahoma', 'Verdana', 'Roboto', 'Courier New'];
 const SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
-const DEFAULT_FONT = 'Times New Roman';
-const DEFAULT_SIZE = 13;
 const LINE_SPACINGS = ['1.0', '1.15', '1.5', '2.0', '2.5', '3.0'];
 const SYMBOLS = '©®™§¶°±×÷≈≠≤≥∞√∑πΩµ€£¥₫¢←→↑↓↔⇒✓✗★☆•…–—“”‘’«»½¼¾²³'.split('');
 const HL_COLORS = ['#ffff00', '#00ff00', '#00ffff', '#ff00ff', '#0000ff', '#ff0000', '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#c0c0c0', '#000000'];
@@ -584,6 +597,17 @@ const ParaFormat = Extension.create({
           default: 0,
           parseHTML: (el) => Math.round(pxOf(el.style.marginRight)),
           renderHTML: (a) => (a.indentRight ? { style: `margin-right: ${a.indentRight}px` } : {}),
+        },
+        // Đường kẻ trên / dưới đoạn (CSS border, ví dụ dưới Tiêu ngữ của văn bản hành chính)
+        ruleTop: {
+          default: null,
+          parseHTML: (el) => el.style.borderTop || null,
+          renderHTML: (a) => (a.ruleTop ? { style: `border-top: ${a.ruleTop}` } : {}),
+        },
+        ruleBottom: {
+          default: null,
+          parseHTML: (el) => el.style.borderBottom || null,
+          renderHTML: (a) => (a.ruleBottom ? { style: `border-bottom: ${a.ruleBottom}` } : {}),
         },
         // Thụt dòng đầu (âm = treo)
         textIndent: {
@@ -919,7 +943,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
     /** Tài liệu ngay sau khi mở (null: đang mở; true: đã có thay đổi của người dùng) */
     const openedDoc = useRef<PMNode | true | null>(null);
     const [loading, setLoading] = useState(!!data);
-    const [layout, setLayoutState] = useState<PageLayout>(structuredClone(DEFAULT_LAYOUT));
+    const [layout, setLayoutState] = useState<PageLayout>(structuredClone(NEW_LAYOUT));
     const [pages, setPages] = useState(1);
     const [page, setPage] = useState(1);
     const [breaks, setBreaks] = useState<number[]>([]);
@@ -938,8 +962,8 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
     const [markup, setMarkup] = useState<Markup>('all');
     const [tracking, setTrackingState] = useState(false);
     const [focusCmt, setFocusCmt] = useState('');
-    // Phông/cỡ chữ, giãn dòng mặc định của tài liệu (theo file Word gốc; tài liệu mới: Times New Roman 13)
-    const [base, setBase] = useState<DocDefaults>({ font: DEFAULT_FONT, size: DEFAULT_SIZE, after: 6, line: 1.4 });
+    // Phông/cỡ chữ, giãn dòng mặc định của tài liệu (theo file Word gốc; tài liệu mới: theo Nghị định 30, textfile.ts)
+    const [base, setBase] = useState<DocDefaults>({ ...NEW_DEFAULTS });
     const baseRef = useRef(base); baseRef.current = base;
     const contentRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
@@ -1029,7 +1053,11 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
       const data = initial.current;
       if (!editor) return;
       // Tài liệu mới (không có tệp): mọi thay đổi đều tính
-      if (!data) { openedDoc.current = true; return; }
+      if (!data) {
+        editor.chain().setMeta('addToHistory', false).setContent(NEW_BODY, { emitUpdate: false }).run();
+        openedDoc.current = true;
+        return;
+      }
       (async () => {
         const lay = await readLayout(data);
         setLayoutState(lay);
@@ -1481,7 +1509,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
       const escT = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
       const hfBlock = (k: 'header' | 'footer', i: number) => {
         const v = layout[k];
-        const num = layout.pageNum.pos === k ? `<div style="text-align:${layout.pageNum.align}">${escT(pageNumLabel(layout.pageNum.fmt, i + 1, n))}</div>` : '';
+        const num = layout.pageNum.pos === k && !(i === 0 && layout.pageNum.skipFirst) ? `<div style="text-align:${layout.pageNum.align};font-size:${layout.pageNum.size ?? 11}pt">${escT(pageNumLabel(layout.pageNum.fmt, i + 1, n))}</div>` : '';
         const img = v.img ? `<div style="text-align:${v.img.align};line-height:0"><img src="${v.img.src}" style="width:${v.img.w}px;height:${v.img.h}px"></div>` : '';
         if (!v.text && !num && !img) return '';
         const pos = k === 'header' ? `top:${hdTop}px` : `bottom:${ftBot}px`;
@@ -1631,7 +1659,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
     const paged = view === 'print';
     const ghost = (k: 'header' | 'footer', p: number) => {
       const v = layout[k];
-      const showNum = layout.pageNum.pos === k;
+      const showNum = layout.pageNum.pos === k && !(p === 1 && layout.pageNum.skipFirst);
       if (!v.text && !v.img && !showNum) return null;
       const d = hfDist(layout, k) * CM_PX, pageTop = (p - 1) * (ph + PAGE_GAP);
       return (
@@ -1641,7 +1669,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
             const im = v.img, w = im?.wrap ?? 'inline';
             const imgEl = im && <img src={im.src} alt="" className={isFree(w) ? `hf-img free ${w}` : undefined} style={{ width: im.w, height: im.h, ...(isFree(w) ? { left: im.x ?? 0, top: im.y ?? 0 } : {}) }} />;
             const rest = <>{v.text && <div style={{ textAlign: v.align, whiteSpace: 'pre-wrap' }}>{v.text}</div>}
-              {showNum && <div className="hf-num" style={{ textAlign: layout.pageNum.align }}>{numLabel(p)}</div>}</>;
+              {showNum && <div className="hf-num" style={{ textAlign: layout.pageNum.align, fontSize: `${layout.pageNum.size ?? 11}pt` }}>{numLabel(p)}</div>}</>;
             if (im && isFloat(w)) return <div className={`hf-sq ${im.align === 'right' ? 'right' : ''}`}>{imgEl}<div className="hf-sqtext">{rest}</div></div>;
             return <>{im && (isFree(w) ? imgEl : <div className="hf-imgrow" style={{ textAlign: im.align }}>{imgEl}</div>)}{rest}</>;
           })()}
@@ -1685,7 +1713,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
     if (!editor) return null;
     const hf = (k: 'header' | 'footer') => {
       const v = layout[k];
-      const showNum = layout.pageNum.pos === k;
+      const showNum = layout.pageNum.pos === k && !(layout.pageNum.skipFirst && (k === 'header' || pages <= 1));
       const active = hfEdit === k || !!v.text || !!v.img || showNum;
       const dist = hfDist(layout, k) * CM_PX;
       const style = k === 'header'
@@ -1744,7 +1772,7 @@ export const WriterEditor = forwardRef<EditorHandle, WriterProps>(
                 onKeyDown={(e) => { if (e.key === 'Escape') { setHfEdit(''); editor.commands.focus(); } }}
                 onBlur={(e) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.(`[data-hf="${k}"]`)) setHfEdit(''); }} />
             ) : !showNum && !img && <div className="hf-hint">{t(k === 'header' ? 'Double-click to add a header' : 'Double-click to add a footer')}</div>;
-            const numEl = showNum && <div className="hf-num" style={{ textAlign: layout.pageNum.align }}>{numLabel(k === 'header' ? 1 : Math.max(1, pages))}</div>;
+            const numEl = showNum && <div className="hf-num" style={{ textAlign: layout.pageNum.align, fontSize: `${layout.pageNum.size ?? 11}pt` }}>{numLabel(k === 'header' ? 1 : Math.max(1, pages))}</div>;
             if (img && isFloat(w)) return <div className={`hf-sq ${img.align === 'right' ? 'right' : ''}`}>{imgEl}<div className="hf-sqtext">{textEl}{numEl}</div></div>;
             return <>
               {img && (isFree(w) ? imgEl : <div className="hf-imgrow" style={{ textAlign: img.align }}>{imgEl}</div>)}
@@ -2540,6 +2568,8 @@ function WriterRibbon({ editor, tab, base, layout, setLayout, openHF, flash, ope
             </div>
             <MH>{t('Format')}</MH>
             {PAGE_NUM_FMTS.map((k) => <MI key={k} on={pn.fmt === k} onClick={() => set({ fmt: k })}>{pageNumFmtLabel(k)}</MI>)}
+            <div className="msep" />
+            <MI on={!!pn.skipFirst} onClick={() => set({ skipFirst: !pn.skipFirst })}>{t('Hide Number on First Page')}</MI>
           </>}
           <div className="msep" />
           <MI onClick={() => { set({ pos: 'none' }); close(); }}>{t('Remove Page Numbers')}</MI>

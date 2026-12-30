@@ -99,6 +99,7 @@ function baseLayout(kind = 1) {
       shape('rect', 80, 180, 110, 8, '#e25a2b'),
     ];
   }
+  for (const o of items) if (o.type === 'text') o.font = THEMES[0].font;
   return { bg: '#ffffff', notes: '', layoutKind: kind, items };
 }
 
@@ -109,7 +110,16 @@ let deck = { name: say('Bài trình chiếu 1'), slides: [baseLayout(0)] },
   scale = 1,
   playing = 0;
 
-const themeOf = () => themeById(deck.theme);
+/** Phông của bài: phông nhiều chữ nhất đang dùng (đối tượng cũ không ghi phông là Arial); bài chưa có chữ thì Times New Roman */
+function deckFont() {
+  const used = new Map();
+  for (const s of deck.slides) for (const o of s.items) if (o.type === 'text' && o.value) used.set(o.font || 'Arial', (used.get(o.font || 'Arial') || 0) + o.value.length);
+  return [...used].sort((a, b) => b[1] - a[1])[0]?.[0] || THEMES[0].font;
+}
+/** Chủ đề đang dùng. Chủ đề mặc định lấy phông của chính bài, để chữ thêm vào tệp có sẵn không lệch phông */
+const themeOf = () => { const th = themeById(deck.theme); return th === THEMES[0] ? { ...th, font: deckFont() } : th; };
+/** Chữ thêm mới: dùng phông của bài */
+const inDeckFont = (o, font = themeOf().font) => { if (font !== 'Arial') o.font = font; return o; };
 /** Bố cục trang mới, đã đổi sang màu và phông của chủ đề đang dùng */
 function layout(kind = 1) {
   return retheme(baseLayout(kind), THEMES[0], themeOf());
@@ -1755,7 +1765,7 @@ function insertSymbol(ch) {
       if (r) r.value += ch; else delete o.paragraphs;
     });
   } else {
-    const t = text(ch, 600, 310, 90, 90, 64, themeOf().text);
+    const t = inDeckFont(text(ch, 600, 310, 90, 90, 64, themeOf().text));
     t.align = 'center';
     add(t);
   }
@@ -1966,7 +1976,7 @@ function themeButton(b) {
       el('div', pop, 'sl-pop-h').textContent = say('Chủ đề (áp dụng cho cả bài)');
       const grid = el('div', pop, 'sl-theme-grid');
       for (const th of THEMES) {
-        const card = el('button', grid, 'sl-theme' + (themeOf() === th ? ' on' : ''));
+        const card = el('button', grid, 'sl-theme' + (themeOf().id === th.id ? ' on' : ''));
         const pv = el('div', card, 'sl-theme-pv');
         pv.style.background = th.bg;
         const aa = el('b', pv);
@@ -3871,8 +3881,8 @@ window.slidesAi = {
         if (title != null && texts[0]) { texts[0].value = title; delete texts[0].paragraphs; }
         if (body != null && texts[1]) { texts[1].value = body; delete texts[1].paragraphs; }
       } else {
-        if (title != null) s.items.push(text(title, 80, 65, 1120, 105, 56, '#104b40', true));
-        if (body != null) s.items.push(text(body, 80, 210, 1120, 440, 32));
+        if (title != null) s.items.push(inDeckFont(text(title, 80, 65, 1120, 105, 56, '#104b40', true)));
+        if (body != null) s.items.push(inDeckFont(text(body, 80, 210, 1120, 440, 32)));
       }
     }
     const at = after_slide == null ? index + 1 : Math.max(0, Math.min(deck.slides.length, after_slide));
@@ -4009,7 +4019,7 @@ window.slidesAi = {
   addText: ({ slide_number, text: val, x = 80, y = 200, w = 1120, h = 140, size = 28, color = '#153c36', bold = false, italic = false, align = 'left' }) => {
     const s = slideObj(slide_number);
     const k = ptScale(s);
-    const o = text(val, x, y, w, h, size * k, color, bold);
+    const o = inDeckFont(text(val, x, y, w, h, size * k, color, bold));
     o.italic = italic;
     o.align = align;
     change(() => {
@@ -4088,7 +4098,7 @@ window.slidesAi = {
         notes: sl.notes || '',
         items: (sl.items || []).map((it) => {
           if (it.type === 'rect' || it.type === 'ellipse') return shape(it.type, it.x, it.y, it.w, it.h, it.color || '#1b8976');
-          const o = text(it.text || '', it.x, it.y, it.w, it.h, (it.size || 28) * (4 / 3), it.color || '#153c36', !!it.bold);
+          const o = inDeckFont(text(it.text || '', it.x, it.y, it.w, it.h, (it.size || 28) * (4 / 3), it.color || '#153c36', !!it.bold), THEMES[0].font);
           o.italic = !!it.italic;
           o.align = it.align || 'left';
           return o;

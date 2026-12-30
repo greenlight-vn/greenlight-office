@@ -256,7 +256,9 @@ namespace GreenLightOffice
                 var input = Path.Combine(dir, "input." + ext);
                 var output = Path.Combine(dir, "output." + to.ToLowerInvariant());
                 File.WriteAllBytes(input, body);
-                Convert(input, output, format, Path.Combine(dir, "tmp"), "");
+                // Bảng tính sang PDF để xem, in: viết số kiểu Việt Nam (1.234,5) như trên màn hình, không thì x2t dùng kiểu Mỹ
+                var extra = format == FmtPdf && Regex.IsMatch(ext, "^(xls[xm]?|ods)$") ? "<m_nLcid>1066</m_nLcid>\n" : "";
+                Convert(input, output, format, Path.Combine(dir, "tmp"), extra);
                 var data = File.ReadAllBytes(output);
                 log("ONLYOFFICE: đổi " + name + " -> " + to + " (" + sw.ElapsedMilliseconds + " ms)");
                 return new Reply { Body = new MemoryStream(data) }.Header("Cache-Control", "no-store");

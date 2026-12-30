@@ -32,7 +32,8 @@ export interface PageLayout {
   margin: { top: number; bottom: number; left: number; right: number };
   header: HFPart;
   footer: HFPart;
-  pageNum: { pos: PageNumPos; align: Align; fmt: PageNumFmt };
+  /** skipFirst: không đánh số ở trang đầu; size: cỡ chữ của số trang (pt, mặc định 11) */
+  pageNum: { pos: PageNumPos; align: Align; fmt: PageNumFmt; skipFirst?: boolean; size?: number };
   /** Kẻ viền ô bảng ở chỗ bảng bị ngắt sang trang mới (mặc định có) */
   splitBorder?: boolean;
 }
@@ -58,6 +59,16 @@ export const DEFAULT_LAYOUT: PageLayout = {
   pageNum: { pos: 'none', align: 'center', fmt: 'n' },
 };
 
+/**
+ * Tài liệu Văn bản mới theo Phụ lục I Nghị định 30/2020/NĐ-CP: A4; lề trên, dưới 20-25 mm, trái 30-35 mm, phải 15-20 mm; số trang bằng
+ * chữ số Ả Rập cỡ 13-14, canh giữa trong lề trên, không hiện ở trang đầu. Kiểu chữ và đoạn văn: xem newDocx() trong textfile.ts.
+ */
+export const NEW_LAYOUT: PageLayout = {
+  ...DEFAULT_LAYOUT,
+  margin: { ...MARGIN_PRESETS[1].m },
+  pageNum: { pos: 'header', align: 'center', fmt: 'n', skipFirst: true, size: 13 },
+};
+
 /** Chữ "Trang"/"Page" theo ngôn ngữ giao diện (ghi vào file khi lưu). */
 const PW = () => t('Page');
 export const pageNumFmtLabel = (k: PageNumFmt) => ({ n: '1, 2, 3…', trang: `${PW()} 1`, 'n/N': '1 / 10', 'trang/N': `${PW()} 1 / 10` }[k]);
@@ -76,21 +87,21 @@ export function pageNumLabel(fmt: PageNumFmt, n: number | string, total: number 
   return { n: `${n}`, trang: `${PW()} ${n}`, 'n/N': `${n} / ${total}`, 'trang/N': `${PW()} ${n} / ${total}` }[fmt];
 }
 
-function run(text: string) {
-  return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+function run(text: string, size = 11) {
+  return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="${Math.round(size * 2)}"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 }
-function field(instr: string) {
-  return `<w:fldSimple w:instr=" ${instr} ">${run('1')}</w:fldSimple>`;
+function field(instr: string, size?: number) {
+  return `<w:fldSimple w:instr=" ${instr} ">${run('1', size)}</w:fldSimple>`;
 }
 function para(align: Align, inner: string) {
   return `<w:p><w:pPr><w:jc w:val="${jc(align)}"/></w:pPr>${inner}</w:p>`;
 }
 function pageNumPara(l: PageLayout) {
-  const { fmt, align } = l.pageNum;
-  const parts = fmt === 'n' ? field('PAGE')
-    : fmt === 'trang' ? run(`${PW()} `) + field('PAGE')
-    : fmt === 'n/N' ? field('PAGE') + run(' / ') + field('NUMPAGES')
-    : run(`${PW()} `) + field('PAGE') + run(' / ') + field('NUMPAGES');
+  const { fmt, align, size } = l.pageNum;
+  const parts = fmt === 'n' ? field('PAGE', size)
+    : fmt === 'trang' ? run(`${PW()} `, size) + field('PAGE', size)
+    : fmt === 'n/N' ? field('PAGE', size) + run(' / ', size) + field('NUMPAGES', size)
+    : run(`${PW()} `, size) + field('PAGE', size) + run(' / ', size) + field('NUMPAGES', size);
   return para(align, parts);
 }
 const WP_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -154,7 +165,7 @@ export async function applyLayout(docx: ArrayBuffer, l: PageLayout): Promise<Arr
     return 'rIdGLLogo';
   };
   const refs: string[] = [];
-  const addPart = (tag: 'hdr' | 'ftr', file: string, rid: string, xml: string) => {
+  const addPart = (tag: 'hdr' | 'ftr', file: string, rid: string, xml: string, which = 'default') => {
     zip.file(`word/${file}`, xml);
     const type = tag === 'hdr' ? 'header' : 'footer';
     rels = rels.replace(new RegExp(`<Relationship Id="${rid}"[^>]*/>`), '');
@@ -162,10 +173,17 @@ export async function applyLayout(docx: ArrayBuffer, l: PageLayout): Promise<Arr
     if (!ct.includes(`/word/${file}"`)) {
       ct = ct.replace('</Types>', `<Override PartName="/word/${file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/></Types>`);
     }
-    refs.push(`<w:${type}Reference w:type="default" r:id="${rid}"/>`);
+    refs.push(`<w:${type}Reference w:type="${which}" r:id="${rid}"/>`);
   };
   if (hasHeader) addPart('hdr', 'glheader1.xml', 'rIdGLHeader', hfXml('hdr', l.header, l.pageNum.pos === 'header' ? pageNumPara(l) : '', imgRel('glheader1.xml', l.header.img)));
   if (hasFooter) addPart('ftr', 'glfooter1.xml', 'rIdGLFooter', hfXml('ftr', l.footer, l.pageNum.pos === 'footer' ? pageNumPara(l) : '', imgRel('glfooter1.xml', l.footer.img)));
+
+  // Trang đầu không đánh số: trang đầu dùng đầu/chân trang riêng, giống các trang khác nhưng không có số
+  const first = !!l.pageNum.skipFirst && l.pageNum.pos !== 'none';
+  if (first) {
+    addPart('hdr', 'glheader2.xml', 'rIdGLHeader1', hfXml('hdr', l.header, '', imgRel('glheader2.xml', l.header.img)), 'first');
+    addPart('ftr', 'glfooter2.xml', 'rIdGLFooter1', hfXml('ftr', l.footer, '', imgRel('glfooter2.xml', l.footer.img)), 'first');
+  }
 
   const p = PAPERS[l.paper];
   const [w, h] = l.landscape ? [p.h, p.w] : [p.w, p.h];
@@ -175,7 +193,7 @@ export async function applyLayout(docx: ArrayBuffer, l: PageLayout): Promise<Arr
   const sect = `<w:sectPr>${refs.join('')}<w:type w:val="nextPage"/>`
     + `<w:pgSz w:w="${tw(w)}" w:h="${tw(h)}"${l.landscape ? ' w:orient="landscape"' : ''}/>`
     + `<w:pgMar w:top="${tw(m.top)}" w:right="${tw(m.right)}" w:bottom="${tw(m.bottom)}" w:left="${tw(m.left)}" w:header="${tw(hd)}" w:footer="${tw(fd)}" w:gutter="0"/>`
-    + `<w:pgNumType w:fmt="decimal" w:start="1"/></w:sectPr>`;
+    + `<w:pgNumType w:fmt="decimal" w:start="1"/>${first ? '<w:titlePg/>' : ''}</w:sectPr>`;
   // Chỉ giữ một section: bỏ mọi sectPr cũ rồi đặt sectPr mới cuối body
   doc = doc.replace(/<w:sectPr[\s\S]*?<\/w:sectPr>/g, '').replace(/<w:sectPr[^>]*\/>/g, '');
   doc = doc.replace('</w:body>', `${sect}</w:body>`);
@@ -207,6 +225,13 @@ export async function readLayout(docx: ArrayBuffer): Promise<PageLayout> {
       if (v) l.margin[k] = Math.round((Math.abs(+v) / TW) * 100) / 100;
     }
     const rels = (await zip.file('word/_rels/document.xml.rels')?.async('string')) ?? '';
+    /** Đầu/chân trang riêng của trang đầu (chỉ cần biết có số trang không) */
+    const firstPart = async (kind: 'header' | 'footer') => {
+      const ref = sect.match(new RegExp(`<w:${kind}Reference[^>]*w:type="first"[^>]*>`))?.[0] ?? '', rid = ref.match(/r:id="([^"]+)"/)?.[1];
+      const target = (rid && rels.match(new RegExp(`<Relationship [^>]*Id="${rid}"[^>]*>`))?.[0].match(/Target="([^"]+)"/)?.[1]) || '';
+      const xml = target && await zip.file(`word/${target.replace(/^\/?word\//, '')}`)?.async('string');
+      return (xml || '').match(/w:instr="[^"]*"|<w:instrText[^>]*>[^<]*/g)?.join(' ') ?? '';
+    };
     const part = async (kind: 'header' | 'footer') => {
       const rid = sect.match(new RegExp(`<w:${kind}Reference[^>]*w:type="default"[^>]*r:id="([^"]+)"`))?.[1]
         ?? sect.match(new RegExp(`<w:${kind}Reference[^>]*r:id="([^"]+)"[^>]*w:type="default"`))?.[1];
@@ -242,6 +267,9 @@ export async function readLayout(docx: ArrayBuffer): Promise<PageLayout> {
           const hasTotal = /NUMPAGES/.test(p);
           const hasWord = /trang|page/i.test(all);
           l.pageNum = { pos: kind, align: al, fmt: hasTotal ? (hasWord ? 'trang/N' : 'n/N') : hasWord ? 'trang' : 'n' };
+          const sz = +(p.match(/<w:sz w:val="(\d+)"/)?.[1] ?? 0) / 2;
+          if (sz && sz !== 11) l.pageNum.size = sz;
+          if (/<w:titlePg(?:\s*\/>|\s+w:val="(?:1|true|on)")/.test(sect) && !/PAGE/.test(await firstPart(kind))) l.pageNum.skipFirst = true;
           continue;
         }
         const t = (p.match(/<w:t[^>]*>([^<]*)/g) ?? []).map((x) => x.replace(/<w:t[^>]*>/, '')).join('')

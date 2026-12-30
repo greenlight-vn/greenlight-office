@@ -45,7 +45,7 @@ export const SHAPES = [
 /** Chủ đề: mỗi vai trò màu của bố cục mặc định được đổi sang màu tương ứng của chủ đề mới */
 export const THEME_KEYS = ['dark', 'title', 'text', 'muted', 'brand', 'accent', 'a1', 'a2', 'fill', 'fill2'];
 export const THEMES = [
-  { id: 'default', label: 'GreenLight', font: 'Arial', bg: '#ffffff', dark: '#104b40', title: '#103f35', text: '#153c36', muted: '#55716b', brand: '#14745b', accent: '#e25a2b', a1: '#50ba8d', a2: '#c6ed99', fill: '#1b8976', fill2: '#ee8158' },
+  { id: 'default', label: 'GreenLight', font: 'Times New Roman', bg: '#ffffff', dark: '#104b40', title: '#103f35', text: '#153c36', muted: '#55716b', brand: '#14745b', accent: '#e25a2b', a1: '#50ba8d', a2: '#c6ed99', fill: '#1b8976', fill2: '#ee8158' },
   { id: 'ocean', label: say('Đại dương'), font: 'Segoe UI', bg: '#f5f9ff', dark: '#12356b', title: '#0f2d5c', text: '#1c2f4a', muted: '#5b6f8c', brand: '#1d5fbf', accent: '#f59e0b', a1: '#4c9be8', a2: '#b9dcff', fill: '#2563eb', fill2: '#f6ad3c' },
   { id: 'sunset', label: say('Hoàng hôn'), font: 'Georgia', bg: '#fff8f1', dark: '#7a2e12', title: '#6b2710', text: '#43271c', muted: '#8a6a5c', brand: '#b4531f', accent: '#d6336c', a1: '#f08a4b', a2: '#ffd7a8', fill: '#e8590c', fill2: '#e64980' },
   { id: 'violet', label: say('Tím thanh lịch'), font: 'Calibri', bg: '#faf7ff', dark: '#3b2a7a', title: '#33246b', text: '#2c2547', muted: '#6d6690', brand: '#6d3fd1', accent: '#ec4899', a1: '#9b7bea', a2: '#dccdfc', fill: '#7c3aed', fill2: '#f472b6' },

@@ -492,11 +492,11 @@ else {
     first.wc.once('did-finish-load', async () => {
       // Cấu hình phông riêng của app chỉ dành cho app: không để trình duyệt, trình quản lý tệp mở từ app dùng theo
       delete process.env.FONTCONFIG_FILE;
-      lang = await first.js("localStorage.getItem('gl.lang')").catch(() => 'en') === 'vi' ? 'vi' : 'en';
+      lang = await first.js("localStorage.getItem('gl.lang')").catch(() => null) === 'en' ? 'en' : 'vi'; // chưa chọn: tiếng Việt, như app/src/lang.ts
     });
   });
   // Đổi ngôn ngữ trong app là nạp lại trang: đọc lại lựa chọn
   app.on('web-contents-created', (_e, wc) => wc.on('did-finish-load', () => {
-    if (wc.getURL().startsWith(APP_ORIGIN)) wc.executeJavaScript("localStorage.getItem('gl.lang')").then((v) => { lang = v === 'vi' ? 'vi' : 'en'; }, () => {});
+    if (wc.getURL().startsWith(APP_ORIGIN)) wc.executeJavaScript("localStorage.getItem('gl.lang')").then((v) => { lang = v === 'en' ? 'en' : 'vi'; }, () => {});
   }));
 }

@@ -72,12 +72,12 @@ if (pdfium) {
 let oo = null;
 try { oo = JSON.parse(fs.readFileSync(path.join(root, '..', 'onlyoffice', 'version.json'), 'utf8')); } catch { /* không có thư mục onlyoffice */ }
 if (oo) {
-  out.push('='.repeat(78), `ONLYOFFICE Docs ${oo.version} (build ${oo.build}) - document editor engine, Windows app only - AGPL-3.0`,
+  out.push('='.repeat(78), `ONLYOFFICE Docs ${oo.version} (build ${oo.build}) - document editor engine, Windows and Linux apps only - AGPL-3.0`,
     'https://github.com/ONLYOFFICE/DocumentServer  https://github.com/ONLYOFFICE/sdkjs  https://github.com/ONLYOFFICE/web-apps  https://github.com/ONLYOFFICE/core', '',
     'Copyright (C) Ascensio System SIA. ONLYOFFICE is a trademark of Ascensio System SIA.',
     'GreenLight Office is a separate product with its own name. It contains a modified version of ONLYOFFICE Docs; it is not the original ONLYOFFICE software',
     'and is not affiliated with or endorsed by Ascensio System SIA.',
-    'The Windows installer may include the ONLYOFFICE Docs editors (web-apps, sdkjs) and file converter (x2t), taken from the official release packages',
+    'The browser version does not include ONLYOFFICE. The Windows installer and the Linux packages include the ONLYOFFICE Docs editors (web-apps, sdkjs) and file converter (x2t), taken from the official release packages',
     'listed in onlyoffice/version.json and used under the GNU Affero General Public License version 3. GreenLight modifications (December 2026, GreenLight Office ' + pkg.version + '): an adapter script',
     '(onlyoffice/gl/shim.js) is added to the editor pages so the editor runs on this computer without ONLYOFFICE Document Server; the help files and',
     'unused interface languages are removed; the logo on the tab bar of the editor is hidden (ONLYOFFICE is credited in About GreenLight Office). GreenLight patches the Word style preview in sdkjs/word/sdk-all.js and one module-loading call in the app.js of the document and spreadsheet editors, and removes the Monaco editor. See onlyoffice/fetch.mjs and onlyoffice/README.md for the build instructions and changes. The full license text and the third-party notices of ONLYOFFICE',

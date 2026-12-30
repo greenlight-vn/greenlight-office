@@ -1,13 +1,22 @@
-# GreenLight Office 1.4.51
+# GreenLight Office 1.4.52
 
-Phiên bản 1.4.51.
+Phiên bản 1.4.52.
 
 ## Bản cho Linux (từ 1.4.48)
 GreenLight Office có thêm bản cài cho Linux 64-bit, cùng giao diện và lõi soạn thảo với bản Windows. Tải tại https://office.greenlight.com.vn/#download, khung **Linux**.
-- **Ubuntu, Debian, Linux Mint:** tải tệp `.deb`, bấm đúp để cài, hoặc chạy `sudo apt install ./GreenLight-Office-1.4.51-linux-x64.deb`.
-- **Fedora, RHEL, openSUSE:** tải tệp `.rpm`, chạy `sudo dnf install ./GreenLight-Office-1.4.51-linux-x64.rpm`.
+- **Ubuntu, Debian, Linux Mint:** tải tệp `.deb`, bấm đúp để cài, hoặc chạy `sudo apt install ./GreenLight-Office-1.4.52-linux-x64.deb`.
+- **Fedora, RHEL, openSUSE:** tải tệp `.rpm`, chạy `sudo dnf install ./GreenLight-Office-1.4.52-linux-x64.rpm`.
 - **Bản Linux khác:** tải tệp `.AppImage`, cho phép chạy (`chmod +x`) rồi mở. Ubuntu từ 24.04 hãy dùng `.deb`.
 - **Chưa có so với bản Windows:** ký số PDF bằng USB Token (vẫn xem và kiểm tra được chữ ký), menu chuột phải GreenLight ZIP, tự cài bản mới (app báo có bản mới và mở trang tải về).
+
+## Có gì mới trong 1.4.52
+- **Mẫu văn bản hành chính có sẵn:** trang **Mới** có thêm 10 mẫu theo thể thức Nghị định 30/2020/NĐ-CP: Công văn, Quyết định, Tờ trình, Thông báo, Báo cáo, Kế hoạch, Biên bản họp, Giấy mời, Giấy giới thiệu, Giấy nghỉ phép. Bấm một mẫu là mở tài liệu mới có sẵn Quốc hiệu, tên cơ quan, số ký hiệu, nơi nhận và chỗ ký; thay các dấu "…" và chữ trong ngoặc vuông bằng nội dung của bạn rồi Lưu.
+- **Tệp mới theo Nghị định 30:** Văn bản mới có sẵn khổ A4, lề trái 3 cm, các lề còn lại 2 cm, Times New Roman cỡ 13, canh đều, lùi đầu dòng, số trang giữa lề trên từ trang 2. Bảng tính và Trình chiếu mới dùng Times New Roman. Tệp có sẵn không đổi.
+- **Bảng tính nhận công thức kiểu Excel Việt Nam:** gõ `=ROUND(A1;0)` hay `=ROUND(A1,0)` đều được; trước đây dấu chấm phẩy làm công thức báo lỗi. Sửa thêm nhóm hàm làm tròn, có hàm TRUNC.
+- **Bảng tính viết số theo chuẩn Việt Nam:** ô, bản in và PDF hiện `2,5` và `1.234,50`. Gõ `12.5` hoặc `12,5` đều là 12,5; gõ `1.234,5` là 1234,5. Tệp lưu ra vẫn là số gốc, mở bằng Excel không đổi.
+- **Máy cài mới mở ra là tiếng Việt.** Ai đã chọn ngôn ngữ thì giữ nguyên.
+- **Cập nhật trong app:** máy cài từ những bản đầu không còn báo "Invalid update address". Máy đang bị lỗi này cần cài bản 1.4.52 bằng bộ cài một lần, từ đó về sau cập nhật trong app bình thường.
+- **Văn bản trên trình duyệt:** hiện và giữ được đường kẻ ngang trên, dưới đoạn văn của tệp Word.
 
 ## Có gì mới trong 1.4.51
 - **Văn bản, hai bảng liền nhau không còn in chồng chữ:** tệp Word có bảng "chữ chạy quanh" (Text wrapping: Around) đứng ngay trước một bảng thường, hay gặp ở phần Bên A / Bên B của hợp đồng, thì bảng sau nằm dưới bảng trước, hết chỗ thì sang trang mới, giống Microsoft Word. In và Xuất PDF cũng đúng theo. Tệp không bị thay đổi, chỉ cần mở lại.
@@ -247,6 +256,11 @@ Bấm Lọc ở thẻ Dữ liệu rồi bấm nút ▾ trên hàng tiêu đề �
 ## Menu bổ sung đối chiếu ONLYOFFICE (đợt 1)
 - Bảng tính, Bố trí Trang: Lề, Hướng, Kích cỡ giấy, Vùng In, Ngắt trang, In Tiêu đề, Co giãn cho Vừa, tùy chọn xem/in Đường lưới và Đầu đề, hộp thoại Thiết lập Trang. Các thiết lập được lưu vào tệp .xlsx và dùng khi in, xuất PDF.
 - Bảng tính, Công thức: thư viện hàm theo nhóm, Quản lý Tên, Xác định Tên, Dùng trong Công thức, Tính Ngay.
+- Bảng tính, gõ công thức: nhận cả dấu `;` kiểu Excel Việt Nam (`=ROUND(A1;0)`, `=ROUND(1234,567;2)`) lẫn dấu `,`; thư viện hàm có đủ nhóm làm tròn (ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, INT, TRUNC, EVEN, ODD).
+- Bảng tính viết số theo chuẩn Việt Nam: ô, thanh trạng thái, bản in và PDF đều hiện `2,5` và `1.234,50`; gõ `12.5` hiểu là 12,5 (trước đây thành 125), gõ `1.234,5` là số 1234,5; mở công thức để sửa thì hiện `=ROUND(A1;0)`. Tệp lưu ra vẫn là số và công thức gốc.
+- Máy cài mới mở ra là giao diện tiếng Việt (Windows, Linux, bản web). Ai đã chọn EN hoặc VI thì giữ nguyên; đổi bằng nút **EN / VI** ở góc trên bên phải. App di động theo ngôn ngữ của máy.
+- Tệp mới theo Nghị định 30/2020/NĐ-CP: Văn bản mới có sẵn khổ A4, lề trên 2, dưới 2, trái 3, phải 2 cm, Times New Roman cỡ 13, canh đều, lùi đầu dòng 1,27 cm, số trang giữa lề trên từ trang 2. Bảng tính mới dùng Times New Roman 12, Trình chiếu mới dùng Times New Roman. Tệp có sẵn không đổi.
+- Trang Mới, nhóm Văn bản hành chính: 10 mẫu theo Nghị định 30/2020/NĐ-CP (Công văn, Quyết định, Tờ trình, Thông báo, Báo cáo, Kế hoạch, Biên bản họp, Giấy mời, Giấy giới thiệu, Giấy nghỉ phép). Tài liệu mở ra là tệp mới chưa lưu, tên theo loại văn bản (ví dụ `Công văn 1.docx`).
 - Bảng tính, Dữ liệu: nhập Từ Văn bản/CSV, Loại bỏ Trùng lặp, Xác thực Dữ liệu. Chèn: Liên kết, Ký hiệu. Trang chủ: Chỉ số trên/dưới. Xem lại: xóa và duyệt bình luận. Xem: ẩn hiện Thanh Công thức, Đầu đề.
 - Trình chiếu, Trang đầu: Gạch ngang chữ, Đánh số, Căn đều hai bên, Kiểu chữ (tăng giảm cỡ, chữ hoa/thường, xóa định dạng), Đoạn văn (căn dọc, giãn dòng), Ký hiệu, Chép định dạng, Liên kết, Căn & thứ tự.
 - Trình chiếu, Chèn: thư viện Hình dạng, Đường kẻ, Mũi tên, Liên kết, Ký hiệu, Chân trang (số trang, ngày tháng, dòng chân trang).

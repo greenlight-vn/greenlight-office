@@ -182,6 +182,7 @@ export async function buildDocx(json: JSONContent, base: DocDefaults, contentPx:
     // làm Word thêm một dòng trống ở đầu trang sau, đọc lại cũng dư một đoạn trống)
     if (pendingBreak && !ctx.inCell) { pPr.push('<w:pageBreakBefore/>'); pendingBreak = false; }
     if (ctx.numPr) pPr.push(ctx.numPr);
+    if (a.ruleTop || a.ruleBottom) pPr.push(`<w:pBdr>${a.ruleTop ? borderXml('top', a.ruleTop) : ''}${a.ruleBottom ? borderXml('bottom', a.ruleBottom) : ''}</w:pBdr>`);
     if (a.tabSize) {
       const l0 = (a.indent || 0) + (ctx.extraLeft || 0);
       pPr.push(`<w:tabs>${[1, 2, 3, 4, 5, 6].map((k) => `<w:tab w:val="left" w:pos="${tw(l0 + k * a.tabSize)}"/>`).join('')}</w:tabs>`);

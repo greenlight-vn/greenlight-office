@@ -5,8 +5,12 @@
 import { createUniver } from '@univerjs/presets';
 import { UniverSheetsCoreWorkerPreset } from '@univerjs/preset-sheets-core/worker';
 import { UniverSheetsFilterWorkerPreset } from '@univerjs/preset-sheets-filter/worker';
+import { patchUniverFormulaInput } from './formulaInput';
+import { patchUniverFunctions } from './univerFunctionPatch';
 import { patchUniverRTree } from './univerPatch';
 
 patchUniverRTree();
+patchUniverFormulaInput();
+patchUniverFunctions();
 
 createUniver({ presets: [UniverSheetsCoreWorkerPreset(), UniverSheetsFilterWorkerPreset()] });

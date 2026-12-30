@@ -20,6 +20,43 @@
 - Phía dưới lưới là **Thanh tab Sheet** để chuyển đổi qua lại, thêm, đổi tên hoặc sắp xếp các trang tính.
 - Thanh trạng thái hiển thị số sheet và vùng dữ liệu đang dùng (`Used range`).
 
+**Gõ công thức kiểu Excel Việt Nam:**
+- Đối số cách nhau bằng dấu `;` hoặc dấu `,` đều được: `=ROUND(A1;0)` và `=ROUND(A1,0)` như nhau, áp dụng cho mọi hàm. Tên hàm gõ chữ thường cũng được.
+- Khi dùng dấu `;`, số thập phân viết bằng dấu phẩy: `=ROUND(1234,567;2)`. Ngoài hàm cũng viết được dấu phẩy khi giao diện là tiếng Việt: `=A1*1,1`.
+- Không trộn hai kiểu trong một công thức: `=SUM(1,5,A1;B1)` không rõ `1,5` là một số hay hai số nên ô báo lỗi. Không có dấu `;` thì `=SUM(1,5)` là cộng 1 và 5.
+- Nhấn `Enter` xong, công thức được ghi lại theo kiểu gốc (`=ROUND(1234.567,2)`) để mở bằng Excel, WPS trên máy nào cũng đúng. Tệp cũ lỡ lưu công thức có dấu `;` được sửa khi mở.
+- Bản 1.4.51 trở về trước chỉ nhận dấu `,`: gõ `=ROUND(A1;0)` ra `#N/A` hoặc `#NAME?`. Cách làm trên bản cũ: thay `;` bằng `,`.
+- Mở ô có công thức để sửa (`F2`, nhấp đúp, thanh công thức) ở giao diện tiếng Việt: công thức hiện kiểu Việt Nam, `=ROUND(1234,567;2)`. Giao diện tiếng Anh hiện dấu `,`.
+
+**Số viết theo chuẩn Việt Nam** (dấu phẩy là phần thập phân, dấu chấm ngăn hàng nghìn; mặc định, không cần cài đặt gì):
+- Ô hiện `2,5` và `1.234,50`; thanh trạng thái (Tổng, Trung bình), bản in, PDF và chữ sao chép sang ứng dụng khác cũng vậy. Số lẻ dài hơn cột được làm tròn khi hiện, giá trị trong ô không đổi; kéo rộng cột để thấy đủ.
+- Gõ hoặc dán số vào ô:
+
+| Gõ | Ô nhận | Vì sao |
+|---|---|---|
+| `2,5` | 2,5 | dấu phẩy là thập phân |
+| `1.500` | 1500 | dấu chấm trước đúng ba chữ số là hàng nghìn |
+| `12.5`, `0.125`, `1234.567` | 12,5; 0,125; 1234,567 | dấu chấm không thể là hàng nghìn nên hiểu là thập phân |
+| `1.234,5` hoặc `1,234.5` | 1234,5 | dấu đứng sau cùng là thập phân |
+| `1.2.3` | chữ `1.2.3` | không phải số |
+
+- Muốn nhập một phẩy năm trăm thì gõ `1,5` hoặc `1,500`, không gõ `1.500`.
+- Tệp lưu ra vẫn chứa số thật: Excel, WPS trên máy khác hiện theo vùng của máy đó.
+- Chưa theo kiểu Việt Nam: chữ do công thức ghép ra (`="Tổng: "&A1`, `TEXT`, `FIXED`) và danh sách giá trị trong bảng Lọc của ô định dạng Chung, vẫn dùng dấu chấm thập phân.
+
+**Hàm làm tròn** (ví dụ với `A1` = 1234,567):
+| Hàm | Dùng để | Ví dụ |
+|---|---|---|
+| `ROUND(số; chữ_số)` | Làm tròn thường; số âm để tròn chục, trăm, nghìn | `=ROUND(A1;0)` = 1235, `=ROUND(A1;-2)` = 1200 |
+| `ROUNDUP` / `ROUNDDOWN` | Luôn làm tròn lên / xuống (theo độ lớn) | `=ROUNDUP(A1;-1)` = 1240, `=ROUNDDOWN(A1;-1)` = 1230 |
+| `MROUND(số; bội_số)` | Tròn tới bội số gần nhất, vd tròn 500 đồng | `=MROUND(A1;500)` = 1000 |
+| `CEILING` / `FLOOR` (và `CEILING.MATH`, `FLOOR.MATH`) | Tròn lên / xuống tới bội số | `=CEILING(A1;500)` = 1500, `=FLOOR(A1;500)` = 1000 |
+| `INT` / `TRUNC` | Lấy phần nguyên / cắt bỏ phần lẻ (khác nhau ở số âm) | `=INT(-8,9)` = -9, `=TRUNC(-8,9;0)` = -8 |
+| `EVEN` / `ODD` | Tròn lên số chẵn / số lẻ | `=EVEN(3)` = 4 |
+| `QUOTIENT` / `MOD` | Thương nguyên / số dư | `=MOD(10;3)` = 1 |
+
+- Hàm gõ thiếu đối số chỉ làm ô đó báo lỗi (`#N/A`, `#VALUE!`), các ô khác vẫn tính.
+
 ### 3. Lọc & sắp xếp theo cột (giống WPS/Excel)
 - Chọn một ô trong bảng rồi bấm **Lọc** (thẻ Dữ liệu): hàng tiêu đề hiện nút ▾ ở góc phải mỗi ô (nút đè lên ô, chữ tiêu đề không bị đẩy xuống dòng). Bấm lại **Lọc** để bỏ bộ lọc; **Xóa lọc** chỉ xóa điều kiện, giữ nút ▾.
 - Bấm ▾ ở một cột để mở bảng lọc:
@@ -28,6 +65,8 @@
   - Dòng **Chọn tất cả (đã chọn/tổng) | Đảo chọn**: Đảo chọn đổi các mục đang tích thành bỏ tích và ngược lại. Bên phải có **Tên ↑/↓** và **Số lượng ↓/↑** để sắp danh sách giá trị theo tên hoặc theo số lần xuất hiện (bấm lần nữa để đảo chiều). Mục **(Trống)** là các ô rỗng. Cột ngày được nhóm theo Năm → Tháng → Ngày.
   - **Xác nhận** áp dụng, **Hủy bỏ** đóng bảng, **Xóa lọc** bỏ điều kiện của cột này. Điều kiện lọc và các hàng đang bị ẩn được giữ khi lưu `.xlsx`.
 - Mọi thao tác lọc/sắp xếp đều hoàn tác được bằng `Ctrl + Z`.
+
+**Bảng tính mới:** phông mặc định Times New Roman cỡ 12 (cả trang tính thêm sau), khổ in A4, lề in trên 2 cm, dưới 2 cm, trái 3 cm, phải 2 cm như Nghị định 30/2020/NĐ-CP. Tệp có sẵn giữ phông và lề của tệp.
 
 ### 4. Mở & lưu tệp Excel giữ nguyên định dạng gốc
 Khi mở `.xlsx`/`.xlsm`, ứng dụng hiển thị gần đúng như Excel/WPS:
@@ -93,7 +132,7 @@ Mỗi tin nhắn gửi cho AI đều kèm sẵn lưới dữ liệu sheet hiện
 
 ### Danh sách công cụ AI gọi trực tiếp
 - `read_range`: Đọc thêm dữ liệu ở một vùng A1 bất kỳ (vd `A1:H200`) hoặc ở sheet khác ngoài phạm vi hiển thị mặc định.
-- `write_cells`: Ghi giá trị hoặc công thức Excel thật (chuỗi bắt đầu bằng `=`, vd `=SUM(C2:C20)`, `=VLOOKUP(...)`) vào một khối ô bắt đầu từ ô góc trên trái (`start`).
+- `write_cells`: Ghi giá trị hoặc công thức Excel thật (chuỗi bắt đầu bằng `=`, đối số ngăn bằng dấu `,` và số thập phân dấu `.`, vd `=SUM(C2:C20)`, `=VLOOKUP(...)`) vào một khối ô bắt đầu từ ô góc trên trái (`start`).
 - `format_range`: Định dạng một vùng ô có sẵn: `bold`, `italic`, `underline`, `strikethrough`, `font_color`, `background` (tô nền ô, `none` để bỏ), `font_size`, `font_family`, `align`, `vertical_align` (`top`/`middle`/`bottom`), `wrap`, `number_format` như `#,##0`, `0.00%`, `dd/mm/yyyy`, `border` (`type` = `all`/`outside`/`inside`/`horizontal`/`vertical`/`top`/`bottom`/`left`/`right`/`none`, `style` = `thin`/`medium`/`thick`/`dashed`/`dotted`/`double`, `color`), `clear_format: true` để xóa hết định dạng trước.
 - `format_matching_cells`: Tìm các ô có chữ chứa (hoặc bằng) `find` rồi định dạng đúng các ô đó, không ghi lại giá trị. Ví dụ tô vàng mọi ô có chữ "Hà Nội". `range` (mặc định cả vùng có dữ liệu), `match` = `contains`/`equals`/`starts_with`/`ends_with`, `match_case`, `whole_row: true` để định dạng cả hàng của bảng; các thuộc tính định dạng giống `format_range`.
 - `edit_rows_columns`: Thêm, xóa, ẩn, hiện, đổi kích thước hàng hoặc cột. `action` = `insert`/`delete`/`hide`/`show`/`resize`; `rows` (vd `5` hoặc `5:8`) hoặc `columns` (vd `C` hoặc `C:E`); `count` khi chèn; `size_px` hoặc `auto_fit: true` khi đổi kích thước. Chèn hàng thì hàng mới nằm phía trên, chèn cột thì cột mới nằm bên trái.

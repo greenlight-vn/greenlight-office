@@ -46,10 +46,21 @@ interface PP {
   numId?: string; ilvl?: number; contextual?: boolean; pageBreakBefore?: boolean; tabs?: number[];
   /** Cấp đề cương (0-8; 9 = văn bản thường): đoạn hiện trong Ngăn Dẫn hướng */
   outline?: number;
+  /** Đường kẻ trên / dưới đoạn (pBdr), dạng CSS */
+  ruleTop?: string; ruleBottom?: string;
 }
 interface RP {
   b?: boolean; i?: boolean; u?: boolean; strike?: boolean; color?: string; hl?: string; shd?: string;
   size?: number; font?: string; vert?: string; caps?: boolean; vanish?: boolean; scale?: number; spacing?: number;
+}
+
+/** Một cạnh của khung đoạn -> CSS; undefined = không ghi, '' = không kẻ */
+function readRule(e: El) {
+  if (!e) return undefined;
+  const v = at(e, 'val'), color = at(e, 'color');
+  if (!v || v === 'none' || v === 'nil') return '';
+  const style = v === 'double' ? 'double' : /dot/i.test(v) ? 'dotted' : /dash/i.test(v) ? 'dashed' : 'solid';
+  return `${Math.max(1, Math.round((num(at(e, 'sz')) ?? 4) / 6))}px ${style} ${color && /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : '#000000'}`;
 }
 
 function readPP(pPr: El): PP {
@@ -62,7 +73,7 @@ function readPP(pPr: El): PP {
     left: num(at(ind, 'left') ?? at(ind, 'start')), right: num(at(ind, 'right') ?? at(ind, 'end')),
     firstLine: num(at(ind, 'firstLine')), hanging: num(at(ind, 'hanging')),
     numId: at(kid(np, 'numId'), 'val') ?? undefined, ilvl: num(at(kid(np, 'ilvl'), 'val')),
-    outline: num(at(kid(pPr, 'outlineLvl'), 'val')),
+    outline: num(at(kid(pPr, 'outlineLvl'), 'val')), ruleTop: readRule(kid(kid(pPr, 'pBdr'), 'top')), ruleBottom: readRule(kid(kid(pPr, 'pBdr'), 'bottom')),
     contextual: onOff(kid(pPr, 'contextualSpacing')), pageBreakBefore: onOff(kid(pPr, 'pageBreakBefore')),
     // Điểm dừng tab riêng (twip, tính từ lề trái của đoạn/ô)
     tabs: kid(pPr, 'tabs') ? kids(kid(pPr, 'tabs'), 'tab').filter((t) => at(t, 'val') !== 'clear').map((t) => num(at(t, 'pos')) ?? 0).filter((x) => x > 0).sort((a, b) => a - b) : undefined,
@@ -502,6 +513,10 @@ export async function docxToHtml(data: ArrayBuffer, contentPx: number): Promise<
       const ti = pp.hanging ? -pp.hanging : pp.firstLine;
       if (ti) css.push(`text-indent: ${Math.round(twPx(ti))}px`);
     }
+    // Các đoạn liền nhau có khung giống hệt: Word chỉ kẻ mép ngoài của cả nhóm
+    const sameRule = (q: Element | null) => !!q && q.localName === 'p' && (['top', 'bottom'] as const).every((e) => readRule(kid(kid(kid(q, 'pPr'), 'pBdr'), e)) === readRule(kid(kid(pPr, 'pBdr'), e)));
+    if (pp.ruleTop && !sameRule(p.previousElementSibling)) css.push(`border-top: ${pp.ruleTop}`);
+    if (pp.ruleBottom && !sameRule(p.nextElementSibling)) css.push(`border-bottom: ${pp.ruleBottom}`);
     if (pp.right) css.push(`margin-right: ${Math.round(twPx(pp.right))}px`);
     // CSS chỉ có bước tab đều: lấy điểm dừng đầu tiên (trừ thụt lề) làm bước tab
     if (pp.tabs?.length && inner.includes('\t')) {

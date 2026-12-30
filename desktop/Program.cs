@@ -1508,9 +1508,10 @@ namespace GreenLightOffice
         void InstallUpdate(string url, string sha256, string version)
         {
             if (updating) return;
-            Uri u, srv = new Uri(server);
-            // Chỉ chấp nhận gói từ đúng máy chủ đã cấu hình
-            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || u.Scheme != srv.Scheme || u.Host != srv.Host || u.Port != srv.Port)
+            Uri u;
+            // Chỉ chấp nhận gói từ máy chủ GreenLight chính thức hoặc đúng máy chủ đã cấu hình. Máy cài từ bản 1.4.0 còn giữ địa chỉ cũ
+            // trong server.txt, giao diện thì đã tự đổi sang địa chỉ chính thức: chỉ so với server.txt thì máy đó không bao giờ cập nhật được.
+            if ((!SameOrigin(url, DefaultServer) && !SameOrigin(url, server)) || !Uri.TryCreate(url, UriKind.Absolute, out u))
             { PostError("Invalid update address"); return; }
             if (!Regex.IsMatch(sha256 ?? "", "^[0-9a-fA-F]{64}$")) { PostError("Missing package checksum"); return; }
             if (!Regex.IsMatch(version ?? "", "^\\d+\\.\\d+\\.\\d+$")) version = "new";
