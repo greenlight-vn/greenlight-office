@@ -131,14 +131,28 @@ for (const app of ['documenteditor', 'spreadsheeteditor']) {
   }
 }
 
-// 6) Vá sdkjs (một chỗ): ảnh xem trước của kiểu trong thư viện kiểu được vẽ bằng chính phông của kiểu. Kiểu dùng phông
+// 6) Vá sdkjs (hai chỗ). Tên biến do trình nén sinh ra nên chuỗi tìm chỉ khớp đúng bản dựng ghi ở đây.
+//    a) Ảnh xem trước của kiểu trong thư viện kiểu được vẽ bằng chính phông của kiểu. Kiểu dùng phông
 //    tiếng Việt đời cũ (TCVN3 .VnTime, VNI...) sẽ vẽ tên "Tiêu đề" thành "Tiờu đề"; gọi GL_OO_styleName (gl/shim.js) để đổi tên
-//    sang đúng bảng mã của phông trước khi vẽ. Tên biến do trình nén sinh ra nên chuỗi tìm chỉ khớp đúng bản dựng ghi ở đây.
+//    sang đúng bảng mã của phông trước khi vẽ.
+//    b) Bảng thường đứng sau bảng nổi (w:tblpPr) trong thân văn bản: bản gốc đặt nó đè lên bảng nổi. Lúc trình soạn đặt vị trí cho bảng
+//       (hàm Reset của bảng), hỏi GL_OO_tablePlace (gl/shim.js) chỗ còn trống rồi mới dàn trang. Đoạn chèn chỉ gom số liệu:
+//       a, b, d = mép trái, mép trên, mép phải; e = trang; Nu[e].b5 = các bảng nổi đã đặt trên trang; Na = thứ tự trong thân văn bản.
 const SDK_PATCHES = {
   '10.0.0.169': [{
     file: 'sdkjs/word/sdk-all.js',
     find: 'p=new Ge(h,!1);p.Ye(e);k.Hg(0,h,!1);',
     replace: 'p=new Ge(h,!1);p.Ye(window.GL_OO_styleName?window.GL_OO_styleName(e,n):e);k.Hg(0,h,!1);',
+  }, {
+    file: 'sdkjs/word/sdk-all.js',
+    find: 'z.Wf=function(a,b,d,f,e,h,g,n,k){this.ma=this.DX=a;this.ka=b+.001;',
+    replace: 'z.Wf=function(a,b,d,f,e,h,g,n,k){if(window.GL_OO_tablePlace&&this.Ba&&this.Ba===this.Qa&&this.Qs()&&this.Qa.tb&&this.Qa.tb.Nu[e]){' +
+      'var glT=this,glF=this.Qa.tb.Nu[e].b5.filter(function(q){return q.O_b()&&q.Table.Ba===glT.Ba&&q.Table.Na<glT.Na});' +
+      'if(glF.length){var glP=this.xh(!1).Xg,glR=0<this.Ak()&&this.od(0).xh(!1).ie,glB=window.GL_OO_tablePlace({x:a,y:b,right:d,' +
+      'width:Gf===glP.gx.ha?glP.gx.Ha:3===glP.gx.ha?(d-a)*glP.gx.Ha/100:0,grid:this.Mw.reduce(function(q,v){return q+v},0),indent:glP.Ju||0,' +
+      'row:glR?glR.ra:0,shrink:yj===glP.aG&&this.Qa.XQ()<=AscCommon.QAa,' +
+      'floats:glF.map(function(q){return{x:q.ma,y:q.ka,w:q.Ha,h:q.mb,l:q.Fn.rf,t:q.Fn.Hi,r:q.Fn.ob,b:q.Fn.Db}})});a=glB.x;b=glB.y;d=glB.right}}' +
+      'this.ma=this.DX=a;this.ka=b+.001;',
   }],
 };
 for (const patch of SDK_PATCHES[`${ver.version}.${ver.build}`] || []) {
@@ -147,7 +161,7 @@ for (const patch of SDK_PATCHES[`${ver.version}.${ver.build}`] || []) {
   if (src.split(patch.find).length !== 2) throw new Error(`Không vá được ${patch.file}: chuỗi cần tìm không xuất hiện đúng một lần`);
   await fs.writeFile(p, src.replace(patch.find, () => patch.replace));
 }
-if (!SDK_PATCHES[`${ver.version}.${ver.build}`]) console.warn('CHÚ Ý: chưa có bản vá tên kiểu cho phiên bản ONLYOFFICE này (xem SDK_PATCHES trong fetch.mjs).');
+if (!SDK_PATCHES[`${ver.version}.${ver.build}`]) console.warn('CHÚ Ý: chưa có bản vá sdkjs cho phiên bản ONLYOFFICE này (xem SDK_PATCHES trong fetch.mjs).');
 
 // 6b) Thứ tự nạp mã của trình soạn: app.js gọi GL_OO_require (gl/shim.js, có giải thích) thay cho require ở lần nạp hơn 160 tệp cùng lúc
 for (const app of ['documenteditor', 'spreadsheeteditor']) {

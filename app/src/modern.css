@@ -186,15 +186,6 @@
   :root .upd-bar { height: 8px; border: 0; border-radius: 999px; background: var(--m-press); }
   :root .upd-bar i { background: var(--gl); border-radius: 999px; }
   .upd-dlg { padding-top: 4px !important; }
-  /* Hộp sửa ảnh */
-  :root .ie-tabs { background: var(--surface-2); border-right-color: var(--m-stroke-soft); padding: 8px; }
-  .ie-tab { border-radius: var(--m-r); }
-  :root .ie-tab:hover { background: var(--m-hover); }
-  :root .ie-tab.on { background: var(--m-card); border-color: transparent; box-shadow: var(--m-shadow-sm); }
-  :root .ie-panel { border-left-color: var(--m-stroke-soft); }
-  :root .ie-tool { border-radius: var(--m-r); border-color: var(--m-stroke); background: var(--m-field); }
-  :root .ie-tool.on, :root .ie .chip.on { background: var(--m-sel); border-color: var(--m-sel-line); }
-  :root .ie-sep { border-top-color: var(--m-stroke-soft); }
   @keyframes m-fade { from { opacity: 0; } }
   @keyframes m-dlg { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 

@@ -670,11 +670,22 @@ interface DocCtx {
 }
 export function Backstage({ mode, accent, initial, doc, ...sh }: Shared & { mode: 'app' | 'doc'; accent: string; initial: BsPage; doc?: DocCtx }) {
   const [page, setPage] = useState<BsPage>(initial);
+  // Xuất PDF: cùng lối với Lưu Như kiểu PDF (tên tệp gốc đổi đuôi, hỏi nơi lưu, tài liệu đang mở giữ nguyên) nhưng chỉ cần một lần bấm
+  const [exporting, setExporting] = useState(false);
+  const noPdf = !doc || doc.saveTypes.some((x) => x.ext === 'pdf') && doc.fmt.kind !== 'pdf' ? undefined
+    : t(doc.fmt.kind === 'pdf' ? 'This file is already a PDF. Use Save As to save another copy.' : 'This type of file cannot be exported to PDF');
+  const exportPdf = async () => {
+    if (!doc || exporting) return;
+    setExporting(true);
+    try { if (await doc.onSaveAs(doc.name.replace(/\.[^.]+$/, '') + '.pdf', 'pdf')) doc.onBack(); }
+    finally { setExporting(false); }
+  };
   type Item = { k: string; label: string; icon: IconName; page?: BsPage; act?: () => void; off?: string } | null;
   // Menu của tài liệu giống hệt nhau ở mọi loại tệp (cùng mục, cùng thứ tự). Mục nào loại tệp đó không dùng được thì mờ đi, không bỏ.
   const items: Item[] = mode === 'doc' && doc ? [
     { k: 'save', label: t('Save'), icon: 'save', act: () => { if (doc.onSave) void doc.onSave().then((ok) => { if (ok) doc.onBack(); }); else setPage('saveas'); } },
     { k: 'saveas', label: t('Save As'), icon: 'saveas', page: 'saveas' },
+    { k: 'pdf', label: exporting ? t('Exporting PDF…') : t('Export to PDF'), icon: 'pdf', act: () => void exportPdf(), off: exporting ? t('Exporting PDF…') : noPdf },
     { k: 'open', label: t('Open'), icon: 'open', act: sh.onOpen },
     { k: 'close', label: t('Close'), icon: 'close', act: doc.onClose },
     null,
@@ -1333,6 +1344,12 @@ function PagesPrintPage({ doc }: { doc: DocCtx }) {
   );
 }
 
+/** Co giãn và hướng giấy của Bảng tính đã chọn ở trang In (nhớ cho các lần sau). Xuất PDF từ menu Tệp và Lưu Như dùng chung để ra cùng một tệp. */
+function sheetPrintOpts(): SheetPrintOpts {
+  const def: SheetPrintOpts = { fit: 'cols', orient: 'keep' };
+  try { return { ...def, ...JSON.parse(localStorage.getItem('gl.sheetPrint') || '{}') }; } catch { return def; }
+}
+
 /** In bảng tính / PDF (từ tệp PDF) */
 function PrintPage({ doc }: { doc: DocCtx }) {
   const [pdf, setPdf] = useState<ArrayBuffer | null>(null);
@@ -1343,9 +1360,7 @@ function PrintPage({ doc }: { doc: DocCtx }) {
   const [info, setInfo] = useState<{ n: number; w: number; h: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const prevPage = usePageTracker(box, '.pdf-page');
-  const [opts, setOpts] = useState<SheetPrintOpts>(() => {
-    try { return { fit: 'cols', orient: 'keep', ...JSON.parse(localStorage.getItem('gl.sheetPrint') || '{}') }; } catch { return { fit: 'cols', orient: 'keep' }; }
-  });
+  const [opts, setOpts] = useState<SheetPrintOpts>(sheetPrintOpts);
   const [ps, setPs] = usePrintSetup();
   const pr = usePrinters();
   const [copies, setCopies] = useState(1);
@@ -1765,7 +1780,8 @@ function DocWindow({ patchDoc, onSavedAs, onPdfCopy, doc, active, qatEl, onEdit,
       return true;
     } catch (e) { flash(t("Couldn't save: {e}", { e: (e as Error).message })); return false; }
   };
-  const makePdf = async () => (ooView ? (await ooRef.current!.pdf!())! : doc.fmt.engine === 'pdf' ? await current() : pdf ?? convert(doc.name, data, 'pdf'));
+  // Đang ở trang Tệp thì khung ONLYOFFICE đã gỡ (ooRef rỗng): dựng PDF bằng bộ chuyển đổi
+  const makePdf = async () => (ooView && ooRef.current ? (await ooRef.current.pdf!())! : doc.fmt.engine === 'pdf' ? await current() : pdf ?? convert(doc.name, data, 'pdf'));
   // Ctrl+P / Ctrl+F2: trang In; Alt+F: thẻ Tệp (như Office). Khung ONLYOFFICE chuyển các phím này ra app.
   const [bsInitial, setBsInitial] = useState<BsPage>('info');
   const [bsN, setBsN] = useState(0);
@@ -2376,7 +2392,7 @@ function EditWindow({ doc, active, qatEl, onDirty, onSaved, onClose, flash, shar
     try {
       let shown = name;
       if (type === 'pdf') {
-        const pdf = await ed.current.pdf!();
+        const pdf = await ed.current.pdf!(isWriter ? undefined : sheetPrintOpts());
         if (!pdf) { flash(t('In the print dialog, choose "Save as PDF" as the printer.')); setBackstage(false); return false; }
         const r = await saveOut(doc.id, pdf, name, { mime: 'application/pdf', copy: true, to });
         if (!r) return false;

@@ -148,7 +148,7 @@ await step('Trinh chieu: phong cua chu de doc dung; them hinh (xuat moi) roi luu
   await open(NAMES.p);
   const sl = await (await page.locator('.slides-main:visible iframe').first().elementHandle({ timeout: 45000 })).contentFrame();
   // Truoc khi nap xong, khung chua bai mac dinh (dang an va bi khoa): cho khung hien ra moi doc, khong thi doc nham bai mac dinh
-  await sl.waitForFunction(() => !!window.slidesAi && !document.body.inert && document.querySelector('#frame').style.visibility === 'visible' && document.querySelectorAll('#frame .obj').length > 0, null, { timeout: 45000 });
+  await sl.waitForFunction(() => !!window.slidesAi && !document.body.inert && document.querySelector('#frame').style.visibility === 'visible' && document.querySelectorAll('#frame .obj').length > 0, null, { timeout: 45000, polling: 100 });
   const look = () => sl.evaluate(() => slidesAi.rawItems(1).filter((o) => o.type === 'text' && o.paragraphs).map((o) => o.paragraphs.map((p) => p.runs.map((r) => [r.value, r.font, Math.round((r.size * 3) / 4)])))[0]);
   const want = [[['Phông ', T, 24], ['đậm', 'Verdana', 32]], [['Dòng hai', 'Georgia', 14]]];
   same(await look(), want, 'luc mo');

@@ -49,7 +49,7 @@ import '@univerjs/preset-sheets-conditional-formatting/lib/index.css';
 import { greenTheme } from '@univerjs/presets';
 import { SheetRibbon, SheetContextMenu, usePicturePicker, applyHeadings } from './sheetRibbon';
 import { PasteSpecialDialog, installSheetKeys, runPaste } from './sheetPasteUi';
-import { keepSelectionInside } from './sheetPaste';
+import { keepSelectionInside, shareCopies } from './sheetPaste';
 import { useEditor, EditorContent, Node as TNode, Extension, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { OrderedList } from '@tiptap/extension-list';
@@ -87,7 +87,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { patchXlsxFormat } from './xlsxStyles';
 import { readXlsxExtras, patchXlsx, HF_CODES, type DefinedNameEntry, type PageSetup, type SheetExtras, type SheetPrintOpts } from './xlsxExtras';
 import { PageSetupDialog, type PageSetupTab } from './sheetPageSetup';
-import { defineName, listDefinedNames } from './sheetTools';
+import { defineName, hidePictureButton, listDefinedNames } from './sheetTools';
 import { registerSheetPages } from './sheetPages';
 import type { FOverGridImage } from '@univerjs/preset-sheets-drawing';
 import { ImageEditor, type EditMode } from './ImageEditor';
@@ -310,6 +310,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
       // Chọn ảnh -> hiện Công cụ Ảnh
       const s3 = univerAPI.addEvent(univerAPI.Event.OverGridImageSelected, (p) => setSelPic(p.selectedImages[0]?.getId() ?? null));
       const s4 = univerAPI.addEvent(univerAPI.Event.OverGridImageRemoved, () => setSelPic(null));
+      const offPicButton = hostWrap.current ? hidePictureButton(univerAPI, hostWrap.current) : () => {};
       // Thêm lệnh vào Ribbon của bảng tính: Tiêu đề & Chân trang, Đánh số trang, Chế độ xem
       const menus = [
         { id: 'gl.hf', title: t('Header & Footer'), icon: 'DocSettingIcon', action: () => cb.current.setHfOpen(true), at: 'ribbon.insert.others' },
@@ -322,12 +323,13 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
       const s1 = f.calculationStart(() => { computing.current = true; });
       const s2 = f.calculationEnd(() => { computing.current = false; });
       api.current = univerAPI;
+      shareCopies(univerAPI); // dán sang tệp khác giữ đủ định dạng
       const offKeys = installSheetKeys(univerAPI, { openDialog: () => cb.current.setPasteOpen(true), flash: (m) => cb.current.flash?.(m) });
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__glUniver = univerAPI;
       // Hủy ngoài chu kỳ render của React để tránh cảnh báo unmount đồng bộ
       disposeAll = () => {
         try { void Promise.resolve(univerAPI.executeCommand('ui.operation.close-find-dialog')).catch(() => {}); } catch { /* ignore */ }
-        sub?.dispose(); s1.dispose(); s2.dispose(); s3.dispose(); s4.dispose(); offFilter(); offKeys();
+        sub?.dispose(); s1.dispose(); s2.dispose(); s3.dispose(); s4.dispose(); offFilter(); offKeys(); offPicButton();
         setTimeout(() => { univer.dispose(); worker?.terminate(); }, 0);
       };
     } catch (e) { worker?.terminate(); setErr(String(e)); }
@@ -512,7 +514,7 @@ const SheetEditorCore = forwardRef<EditorHandle, SheetProps & { parsed?: ParsedS
           <AiPanel sheet={getApi} onClose={() => onAiClose?.()} onOpenSettings={() => onAiSettings?.()} />
         </Suspense>}
       </div>
-      {pic && <SheetPictureBar key={selPic} pic={pic} alt={altText.current.get(selPic!) ?? ''}
+      {pic && <SheetPictureBar key={selPic} pic={pic} update={(d) => curSheet()?.updateImages([d])} alt={altText.current.get(selPic!) ?? ''}
         onAlt={(v) => { altText.current.set(selPic!, v); onDirty(); }} onDirty={onDirty} flash={(m) => flash?.(m)} />}
       {pasteOpen && <PasteSpecialDialog onClose={() => setPasteOpen(false)} onPick={(o) => runPaste(api.current, o, flash)} />}
       {hfOpen && <HeaderFooterDialog sheetName={curSheet()?.getSheetName() ?? ''} fileName={name}
@@ -3120,18 +3122,22 @@ function PictureRibbon({ editor, flash }: { editor: Editor; flash: (m: string) =
 function B({ ico, label, onClick, on }: { ico: string; label: string; onClick: () => void; on?: boolean }) {
   return <button className={`spb-btn ${on ? 'on' : ''}`} title={label} onMouseDown={(e) => e.preventDefault()} onClick={onClick}><Ico n={ico} s={20} /><span>{label}</span></button>;
 }
-function SheetPictureBar({ pic, alt, onAlt, onDirty, flash }: { pic: FOverGridImage; alt: string; onAlt: (v: string) => void; onDirty: () => void; flash: (m: string) => void }) {
+function SheetPictureBar({ pic, update, alt, onAlt, onDirty, flash }: { pic: FOverGridImage; update: (d: Awaited<ReturnType<ReturnType<FOverGridImage['toBuilder']>['buildAsync']>>) => void; alt: string; onAlt: (v: string) => void; onDirty: () => void; flash: (m: string) => void }) {
   const [editing, setEditing] = useState<EditMode | null>(null);
   const [menu, setMenu] = useState<'' | 'rotate' | 'color' | 'style'>('');
   const src = () => pic.toBuilder().getSource();
   const size = () => { const p = pic.getPlacement() as unknown as { width: number; height: number }; return { w: p.width, h: p.height }; };
+  // Đổi ảnh và cỡ trong một lệnh. Không dùng pic.setSource: nó sửa thẳng dữ liệu đang lưu nên Univer thấy "không có gì đổi",
+  // ảnh giữ nguyên cỡ (chỉnh màu, cắt đúng tỉ lệ cũ) thì trên trang vẫn hiện hình cũ và Ctrl+Z không trả lại được.
+  const replace = async (url: string, w: number, h: number) => {
+    update(await pic.toBuilder().setSource(url).setWidth(w).setHeight(h).buildAsync());
+    onDirty();
+  };
   const apply = async (url: string, nat: { w: number; h: number }, oldNat?: { w: number; h: number }) => {
     const { w, h } = size();
     const scale = oldNat ? w / oldNat.w : Math.sqrt((w * h) / (nat.w * nat.h));
     if (!ORIGINAL.has(url)) ORIGINAL.set(url, ORIGINAL.get(src()) ?? src());
-    pic.setSource(url);
-    await pic.setSizeAsync(Math.max(8, Math.round(nat.w * scale)), Math.max(8, Math.round(nat.h * scale)));
-    onDirty();
+    await replace(url, Math.max(8, Math.round(nat.w * scale)), Math.max(8, Math.round(nat.h * scale)));
   };
   const quick = async (fn: (c: HTMLCanvasElement) => HTMLCanvasElement) => {
     setMenu('');
@@ -3145,7 +3151,7 @@ function SheetPictureBar({ pic, alt, onAlt, onDirty, flash }: { pic: FOverGridIm
     const o = ORIGINAL.get(src());
     if (!o) { flash(t('This picture has not been changed.')); return; }
     const c = await toCanvas(o); const { w } = size();
-    pic.setSource(o); await pic.setSizeAsync(Math.round(w), Math.round((w * c.height) / c.width)); onDirty();
+    await replace(o, Math.round(w), Math.round((w * c.height) / c.width));
   };
   const adj = (a: object) => quick((c) => applyAdjust(c, { ...NO_ADJUST, ...a }));
   return (

@@ -1,8 +1,8 @@
 // Công cụ bảng tính bổ sung (đối chiếu ONLYOFFICE): thư viện hàm theo nhóm, tên vùng, loại bỏ trùng lặp,
 // lấy dữ liệu từ tệp văn bản/CSV, ký hiệu. Giao diện gọi từ sheetRibbon.tsx; phần lõi dùng lại cho công cụ AI (aiSheetMore.ts).
 import { useMemo, useState } from 'react';
-import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, LocaleService, type FUniver } from '@univerjs/presets';
-import { DeviceInputEventType, IEditorService, SetCellEditVisibleOperation } from '@univerjs/preset-sheets-core';
+import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, FOCUSING_COMMON_DRAWINGS, IContextService, LocaleService, type FUniver } from '@univerjs/presets';
+import { CellAlertManagerService, DeviceInputEventType, IEditorService, SetCellEditVisibleOperation } from '@univerjs/preset-sheets-core';
 import { t } from './i18n';
 import { colName } from './sheetPageSetup';
 import { isPlainRef } from './xlsxStyles';
@@ -12,6 +12,25 @@ type FWorkbook = NonNullable<ReturnType<FUniver['getActiveWorkbook']>>;
 type FWorksheet = ReturnType<FWorkbook['getActiveSheet']>;
 type Injector = { get<T>(token: unknown): T };
 const injectorOf = (u: FUniver) => (u as unknown as { _injector: Injector })._injector;
+
+/** Nút nổi cạnh ảnh đang chọn được Univer gắn thẳng vào trang, ngoài khung bảng tính: ẩn bảng tính đi (sang thẻ khác, mở trang Tệp)
+ *  thì nút vẫn nằm đè lên. Univer tự gỡ nút khi hết "đang chọn ảnh": tắt cờ đó lúc bảng tính ẩn, hiện lại thì bật lại để phím Delete
+ *  vẫn xóa đúng ảnh đang chọn. Dấu cảnh báo cạnh ô (số lưu dạng chữ...) cũng nằm ngoài khung như vậy: gỡ đi, chọn lại ô thì Univer hiện lại. */
+export function hidePictureButton(u: FUniver, wrap: HTMLElement) {
+  const ctx = injectorOf(u).get<IContextService>(IContextService), alerts = injectorOf(u).get<CellAlertManagerService>(CellAlertManagerService);
+  let held = false;
+  const sync = () => {
+    const hidden = wrap.offsetHeight === 0;
+    if (hidden) alerts.clearAlert();
+    if (hidden && ctx.getContextValue(FOCUSING_COMMON_DRAWINGS)) { held = true; ctx.setContextValue(FOCUSING_COMMON_DRAWINGS, false); }
+    else if (!hidden && held) { held = false; ctx.setContextValue(FOCUSING_COMMON_DRAWINGS, true); }
+  };
+  const ro = new ResizeObserver(sync);
+  ro.observe(wrap);
+  // Ảnh sửa xong lúc bảng tính đã ẩn: Univer bật cờ rồi mới tạo nút, nên đợi nó tạo xong
+  const sub = ctx.contextChanged$.subscribe((e) => { if (e[FOCUSING_COMMON_DRAWINGS] && wrap.offsetHeight === 0) queueMicrotask(sync); });
+  return () => { ro.disconnect(); sub.unsubscribe(); };
+}
 
 /* ---------------- Thư viện hàm ---------------- */
 export const FN_LIBRARY: { k: string; label: string; fns: string[] }[] = [

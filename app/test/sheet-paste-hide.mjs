@@ -382,7 +382,7 @@ try {
       return document.execCommand('copy');
     }));
     await app.bringToFront();
-    await app.evaluate(() => window.dispatchEvent(new Event('blur'))); // trình duyệt ẩn không tự báo rời cửa sổ
+    await app.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); setTimeout(() => delete document.hasFocus, 20); }); // trình duyệt ẩn không tự báo rời cửa sổ
   };
   const app = await open(book([[5, { t: 'n', f: 'A1*2', v: 10 }], [7, 'x']]), BASE_APP);
   assert.equal(await app.evaluate(() => navigator.clipboard), undefined);
@@ -456,7 +456,7 @@ try {
   await cell(19, 1);
   await key('Control+Shift+V');
   assert.deepEqual((await cells('B20'))[0], [10, null, false]);
-  await app.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await app.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); setTimeout(() => delete document.hasFocus, 20); });
   await quick(20, 1, 5);
   assert.equal(await hint.count(), 1);
   await key('Control+V');

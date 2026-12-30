@@ -163,6 +163,7 @@
 
   Socket.prototype.openDocument = function () {
     var self = this, id = this.st.docId;
+    hookPaste();
     notifyHost('opening', { id: id }); // app biết khung dựng sẵn đã nhận tài liệu nào
     getJson(BASE + 'gl/doc/' + encodeURIComponent(id) + '/files').then(function (files) {
       self.reply({ type: 'documentOpen', data: { type: 'open', status: 'ok', data: files, openedAt: Date.now() } });
@@ -359,6 +360,37 @@
     notifyHost('key', { key: e.key.length === 1 ? e.key.toLowerCase() : e.key, code: e.code, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey });
   }, true);
 
+  /* ---------- Nút Dán và chuột phải > Dán ---------- */
+  // Trang http không đọc được bảng tạm, nên hai lệnh này của ONLYOFFICE chỉ dán được thứ vừa chép trong chính khung này, và lần nào cũng
+  // hiện hộp thoại "hãy dùng Ctrl+C, Ctrl+V". Mỗi tài liệu là một khung riêng, vì vậy app giữ nội dung vừa chép (Văn bản hoặc Bảng tính,
+  // app/src/appClip.ts): khung báo cho app lúc chép, hỏi lại app lúc dán, rồi dán y như người dùng bấm Ctrl+V.
+  // Trang đọc được bảng tạm (https, localhost) thì ONLYOFFICE tự làm đúng, không cần can thiệp.
+  var ownPaste = !navigator.clipboard;
+  if (ownPaste) {
+    ['copy', 'cut'].forEach(function (type) {
+      // Nghe ở window, sau khi trình soạn (nghe ở document) đã ghi nội dung vào sự kiện
+      window.addEventListener(type, function (e) {
+        var c = e.clipboardData, clip = c && { html: c.getData('text/html'), text: c.getData('text/plain') };
+        if (clip && (clip.html || clip.text)) notifyHost('copied', { clip: clip });
+      });
+    });
+    window.addEventListener('blur', function () { notifyHost('blur'); });
+  }
+  function hookPaste() {
+    var a = api();
+    if (!ownPaste || !a || a.glPaste) return;
+    a.glPaste = true;
+    // true: đã xử lý, giao diện không hiện hộp thoại nữa
+    a.Paste = function () { notifyHost('paste'); return true; };
+  }
+  function pasteClip(clip) {
+    var data = new DataTransfer();
+    if (clip.html) data.setData('text/html', clip.html);
+    if (clip.text) data.setData('text/plain', clip.text);
+    window.focus();
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }
+
   /* ---------- In: mọi lệnh In của trình soạn mở trang In của GreenLight ---------- */
   // Nút In trên thanh công cụ và "In vùng chọn" ở menu chuột phải: trình soạn dựng tệp PDF rồi nạp nó vào khung ẩn
   // #id-print-frame để gọi hộp thoại in của trình duyệt (web-apps/apps/documenteditor/main/app/controller/Main.js, onPrintUrl).
@@ -493,6 +525,38 @@
       return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
     } catch (e) { /* giữ nguyên tên */ }
     return text;
+  };
+
+  /* ---------- Bảng thường đứng sau bảng nổi: không đè lên nhau (vá trong fetch.mjs, SDK_PATCHES) ----------
+   * Như Word: bảng nổi còn chừa đủ chỗ bên cạnh thì bảng thường nằm cạnh nó, không đủ thì xuống dưới (hết trang thì sang trang sau).
+   * Đơn vị mm. o: x, right = mép vùng chữ; y = chỗ định đặt; width = độ rộng khai báo (0 = tự động); grid = tổng các cột; row = chiều cao dòng đầu;
+   * shrink = bảng tự co trong tài liệu kiểu Word 2010 trở về trước (trình soạn tự thu bảng vào chỗ còn lại);
+   * floats = các bảng nổi đứng trước, đã đặt trên trang này, kèm khoảng cách tới chữ (l, t, r, b). */
+  var MIN_ROW = 6, MIN_WIDTH = 25.4;
+  window.GL_OO_tablePlace = function (o) {
+    var res = { x: o.x, y: o.y, right: o.right };
+    try {
+      var need = (o.width || o.grid || o.right - o.x) + Math.max(0, o.indent);
+      if (o.shrink) need = Math.min(need, MIN_WIDTH);
+      var row = Math.max(o.row || 0, MIN_ROW);
+      var boxes = o.floats.map(function (f) { return { left: f.x - f.l, top: f.y - f.t, right: f.x + f.w + f.r, bottom: f.y + f.h + f.b }; })
+        .sort(function (p, q) { return p.top - q.top; });
+      // Mỗi lần đẩy xuống là qua hẳn ít nhất một bảng nổi, nên số vòng không vượt số bảng nổi
+      for (var turn = 0; turn <= boxes.length; turn++) {
+        var x = o.x, right = o.right, below = 0;
+        for (var i = 0; i < boxes.length && !below; i++) {
+          var b = boxes[i];
+          if (b.top >= res.y + row || b.bottom <= res.y + 0.01 || b.left >= right || b.right <= x) continue;
+          var before = b.left - x, after = right - b.right;
+          if (Math.max(before, after) < need - 0.1) below = b.bottom;
+          else if (after >= before) x = b.right;
+          else right = b.left;
+        }
+        if (!below) { res.x = x; res.right = right; break; }
+        res.y = below + 0.02;
+      }
+    } catch (e) { /* giữ chỗ cũ */ }
+    return res;
   };
 
   /* ---------- Trợ lý AI của GreenLight: đọc và sửa tài liệu theo lệnh từ app ---------- */
@@ -909,6 +973,7 @@
     }
     if (d.glHost === 'flush') { flush(function (state) { notifyHost('flushed', { id: d.id, state: state }); }); return; }
     if (d.glHost === 'swap') { swap(d.doc); return; }
+    if (d.glHost === 'paste') { if (a && d.clip) pasteClip(d.clip); return; }
     if (!a) return;
     try {
       if (d.glHost === 'undo') a.Undo();

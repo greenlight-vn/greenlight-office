@@ -14,7 +14,7 @@ Thanh Truy nhập Nhanh ở góc trái trên cùng của app (cạnh biểu tư�
 Ngôn ngữ của trình soạn theo ngôn ngữ của app (nút **VI / EN**). Khi app để tiếng Anh, tên lệnh theo Microsoft PowerPoint: Tệp = File, Trang đầu = Home, Chèn = Insert, Thiết kế = Design, Chuyển trang = Transitions, Hoạt ảnh = Animations, Trình chiếu = Slide Show, Xem = View, Tìm kiếm = Find, Định dạng = Format; Tô màu = Fill, Viền = Outline, Làm mờ = Transparency, Hiệu ứng = Effects, Đổi hình = Change Shape, Kiểu mẫu = Styles, Chỉnh sáng = Corrections, Màu ảnh = Color, Cắt ảnh = Crop, Chế độ diễn giả = Presenter View, Con trỏ laser = Laser Pointer. Chữ mẫu trong trang và biểu đồ mới cũng theo ngôn ngữ đó; bài đã có thì giữ nguyên chữ.
 
 ### 1. Các thẻ (Tab) trên thanh Ribbon (9 tab, thêm tab Định dạng khi chọn đối tượng)
-- **Tệp:** mở trang **Tệp** của app, giống hệt Văn bản, Bảng tính và PDF: Lưu, Lưu Như (`.pptx` hoặc `.pdf`), Mở, Đóng, Thông tin, Gần đây, Mới, In, Trợ giúp, Tùy chọn, Gửi phản hồi. Bấm **Quay lại tài liệu** hoặc `Esc` để sửa tiếp, bài đang sửa giữ nguyên.
+- **Tệp:** mở trang **Tệp** của app, giống hệt Văn bản, Bảng tính và PDF: Lưu, Lưu Như (`.pptx` hoặc `.pdf`), Xuất PDF (mỗi trang chiếu một trang, giữ khổ của bài, bỏ trang ẩn), Mở, Đóng, Thông tin, Gần đây, Mới, In, Trợ giúp, Tùy chọn, Gửi phản hồi. Bấm **Quay lại tài liệu** hoặc `Esc` để sửa tiếp, bài đang sửa giữ nguyên.
 - **Trang đầu:**
   - Hoàn tác (`↶`) / Làm lại (`↷`), Thêm Trang mới, Nhân đôi trang, Xóa trang.
   - Khi chọn Hộp chữ: Đổi Phông chữ, Cỡ chữ (`pt`), Đậm (`B`), Nghiêng (`I`), Gạch chân (`U`), Gạch ngang chữ (`S`), Danh sách (`• Danh sách`), Đánh số (`1. 2. 3.`), Căn Trái / Giữa / Phải / Đều hai bên, Đổi màu chữ.

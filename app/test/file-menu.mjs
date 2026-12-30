@@ -1,5 +1,5 @@
 // Kiểm thử: nút Tệp (góc trái trên) và menu của trang Tệp giống nhau ở mọi loại tệp: Văn bản, Bảng tính, Trình chiếu, PDF,
-// Ảnh, Tệp nén, tệp chỉ xem. Kèm Lưu và Lưu Như từ menu đó (vỏ app Windows giả lập, có ghi tệp).
+// Ảnh, Tệp nén, tệp chỉ xem. Kèm Lưu, Lưu Như và Xuất PDF từ menu đó (vỏ app Windows giả lập, có ghi tệp).
 //
 // Chạy: cd app && npm run build && node test/file-menu.mjs [thư mục lưu ảnh chụp]
 //   ONLY=<chữ trong tên ca>  chỉ chạy các ca có chữ đó
@@ -39,6 +39,9 @@ const FILES = {
   'chi-xem.pptx': Buffer.from(await tableDeck.write({ outputType: 'nodebuffer' })), // có bảng: app mở dạng chỉ xem
 };
 const NAMES = Object.keys(FILES);
+// Bảng rộng: chỉ dùng cho ca Xuất PDF theo co giãn
+const wide = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wide, XLSX.utils.aoa_to_sheet([1, 2, 3].map((r) => Array.from({ length: 30 }, (_, c) => `Hàng ${r} cột ${c + 1}`))), 'Sheet1');
+FILES['bang-rong.xlsx'] = XLSX.write(wide, { type: 'buffer', bookType: 'xlsx' });
 
 /* ---------- Máy chủ: bản dựng của app + lõi ONLYOFFICE ---------- */
 const ooRoot = path.join(repo, 'onlyoffice', 'dist', process.platform === 'win32' ? 'win' : 'linux');
@@ -71,9 +74,10 @@ function shell(cfg) {
     postMessage(m) {
       const d = typeof m === 'string' ? JSON.parse(m) : m, reply = (r) => setTimeout(() => window.__fromShell({ id: d.id, ...r }), 20);
       if (d.type === 'printers-list') reply({ type: 'printers-result', printers: [] });
-      else if (d.type === 'print-pdf') reply({ type: 'pdf-result', data: cfg.pdf64 });
+      else if (d.type === 'print-pdf') setTimeout(() => reply({ type: 'pdf-result', data: cfg.pdf64 }), window.__pdfDelay || 0);
       else if (d.type === 'autosave-list') reply({ type: 'disk-reply', files: [] });
       else if (d.type === 'autosave-write') reply({ type: 'disk-reply' });
+      else if (d.type === 'disk-save' && window.__cancelSave) reply({ type: 'disk-reply', canceled: true });
       else if (d.type === 'disk-save') {
         const p = d.dialog === '1' ? 'D:\\Mới\\' + from64(d.name64) : from64(d.path64);
         window.__saves.push({ path: p, dialog: d.dialog, data: d.data });
@@ -109,7 +113,7 @@ async function open(name, o = {}) {
     await root.waitForFunction(() => !!window.slidesAi && document.querySelectorAll('#frame .obj').length > 0);
     tab = root.locator('#tabs button').first();
   } else if (name === 'van-ban.docx' && oo) await page.waitForFunction(() => document.querySelector('.oo-wrap')?.getAttribute('data-ready') === '1', null, { timeout: 90000 });
-  else if (name === 'bang-tinh.xlsx') await page.locator('.docwin canvas').first().waitFor();
+  else if (name.endsWith('.xlsx')) await page.locator('.docwin canvas').first().waitFor();
   else if (name === 'tai-lieu.pdf') await page.locator('.pdf-page canvas').first().waitFor();
   await tab.waitFor();
   await sleep(400);
@@ -163,7 +167,8 @@ for (const [theme, lang] of [['light', 'vi'], ['dark', 'vi'], ['summer', 'en']])
     check(s.items === a.items, `menu của ${s.name} khác ${a.name}: ${s.items} <> ${a.items}`);
     check(s.on === a.on, `${s.name} mở ở mục ${s.on}, ${a.name} ở mục ${a.on}`);
     check(s.bg === hex(s.accent), `${s.name}: màu nút Tệp ${s.bg} khác màu trang Tệp ${s.accent}`);
-    check(s.off === (s.name === 'nen.zip' ? (lang === 'vi' ? 'In' : 'Print') : ''), `${s.name}: mục bị mờ là "${s.off}"`);
+    const pdfItem = lang === 'vi' ? 'Xuất PDF' : 'Export to PDF';
+    check(s.off === ({ 'nen.zip': pdfItem + (lang === 'vi' ? ',In' : ',Print'), 'tai-lieu.pdf': pdfItem }[s.name] ?? ''), `${s.name}: mục bị mờ là "${s.off}"`);
   }
   return a.items;
 });
@@ -218,6 +223,62 @@ for (const name of ['tai-lieu.pdf', 'anh.png', 'nen.zip', 'bang-tinh.xlsx']) tes
     await page.locator('.backstage').waitFor({ state: 'detached' });
     const s = await k.saves();
     check(s.length === 1 && s[0].dialog === '0' && s[0].path === 'D:\\Gốc\\' + name, 'Lưu không ghi đè tệp gốc: ' + JSON.stringify(s.map((x) => x.path)));
+  } finally { await k.close(); }
+});
+
+/* ---------- Xuất PDF ---------- */
+for (const name of ['van-ban.docx', 'bang-tinh.xlsx', 'trinh-chieu.pptx', 'anh.png', 'chi-xem.pptx']) test(`${name}: mục Xuất PDF hỏi nơi lưu, ghi tệp .pdf, tài liệu đang mở giữ nguyên`, async () => {
+  const k = await open(name), { page } = k, out = name.replace(/\.[^.]+$/, '.pdf');
+  try {
+    await k.tab.click();
+    await item(page, 'Xuất PDF').click();
+    await page.locator('.backstage').waitFor({ state: 'detached' });
+    const s = await k.saves();
+    check(s.length === 1 && s[0].dialog === '1' && s[0].path === 'D:\\Mới\\' + out, 'Xuất PDF gửi sai: ' + JSON.stringify(s.map((x) => ({ ...x, data: '' }))));
+    const made = await PDFDocument.load(Buffer.from(s[0].data, 'base64'));
+    check(made.getPageCount() > 0, 'tệp PDF không có trang nào');
+    if (shots) fs.writeFileSync(path.join(shots, name + '.pdf'), Buffer.from(s[0].data, 'base64'));
+    check((await tabName(page)) === name, 'thẻ bị đổi tên: ' + await tabName(page));
+    check(await k.tab.isVisible(), 'chưa quay lại tài liệu');
+    // Lưu sau đó vẫn ghi vào tệp gốc, không ghi đè lên tệp PDF
+    if (name === 'anh.png' || name === 'bang-tinh.xlsx') {
+      await page.locator('.qat-btn').first().click();
+      await page.waitForFunction(() => window.__saves.length === 2);
+      check((await k.saves())[1].path === 'D:\\Gốc\\' + name, 'Lưu sau khi xuất PDF ghi sai chỗ');
+    }
+    check(k.errors.length === 0, 'lỗi trang: ' + k.errors.join(' | '));
+    return `${made.getPageCount()} trang`;
+  } finally { await k.close(); }
+});
+
+test('bang-tinh.xlsx: Xuất PDF theo lựa chọn co giãn ở trang In (mặc định vừa mọi cột trên một trang)', async () => {
+  if (!oo) return 'bỏ qua: chưa có lõi ONLYOFFICE để đổi sang PDF';
+  const count = async (print) => {
+    const k = await open('bang-rong.xlsx'), { page } = k;
+    try {
+      if (print) await page.evaluate((v) => localStorage.setItem('gl.sheetPrint', JSON.stringify(v)), print);
+      await k.tab.click();
+      await item(page, 'Xuất PDF').click();
+      await page.locator('.backstage').waitFor({ state: 'detached' });
+      return (await PDFDocument.load(Buffer.from((await k.saves())[0].data, 'base64'))).getPageCount();
+    } finally { await k.close(); }
+  };
+  const fit = await count(), none = await count({ fit: 'none', orient: 'keep' });
+  check(fit === 1, `mặc định ra ${fit} trang, đúng ra bảng 30 cột phải vừa 1 trang`);
+  check(none > 1, `chọn không co giãn mà vẫn ra ${none} trang`);
+  return `mặc định ${fit} trang, không co giãn ${none} trang`;
+});
+
+test('Xuất PDF: bấm Hủy ở hộp thoại lưu thì vẫn ở trang Tệp; đang xuất thì mục bị khóa', async () => {
+  const k = await open('trinh-chieu.pptx'), { page } = k;
+  try {
+    await page.evaluate(() => { window.__cancelSave = true; window.__pdfDelay = 800; });
+    await k.tab.click();
+    await item(page, 'Xuất PDF').click();
+    await page.locator('.bs-item:disabled', { hasText: 'Đang xuất PDF…' }).waitFor();
+    await item(page, 'Xuất PDF').waitFor();
+    check(await page.locator('.backstage').isVisible() && await item(page, 'Xuất PDF').isEnabled(), 'bấm Hủy mà không ở lại trang Tệp');
+    check((await k.saves()).length === 0, 'bấm Hủy mà vẫn ghi tệp');
   } finally { await k.close(); }
 });
 

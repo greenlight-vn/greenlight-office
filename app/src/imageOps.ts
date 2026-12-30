@@ -177,10 +177,16 @@ export const PICTURE_STYLES: { key: string; label: string; s: FrameStyle }[] = [
   { key: 'oval', label: 'Oval', s: { border: 0, color: '#ffffff', radius: 50, shadow: 0 } },
 ];
 
+/** Một đơn vị viền, bóng bằng mấy điểm ảnh */
+export const frameUnit = (c: { width: number; height: number }) => Math.max(1, Math.min(c.width, c.height) / 300);
+/** Cỡ ảnh sau khi thêm khung */
+export function framedSize(c: { width: number; height: number }, f: FrameStyle) {
+  const u = frameUnit(c), add = Math.round(f.border * u) * 2 + Math.round(f.shadow * u) * 2;
+  return { w: c.width + add, h: c.height + add };
+}
 /** Khung ảnh: viền, bo góc (radius tính theo % cạnh ngắn), đổ bóng — vẽ thẳng vào ảnh để Word/Excel hiện giống hệt. */
-export function applyFrame(src: HTMLCanvasElement, f: FrameStyle) {
+export function applyFrame(src: HTMLCanvasElement, f: FrameStyle, scale = frameUnit(src)) {
   const short = Math.min(src.width, src.height);
-  const scale = Math.max(1, short / 300);
   const b = Math.round(f.border * scale), sh = Math.round(f.shadow * scale);
   const pad = sh ? sh * 2 : 0;
   const w = src.width + b * 2, h = src.height + b * 2;

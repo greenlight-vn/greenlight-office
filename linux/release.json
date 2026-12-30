@@ -1,21 +1,21 @@
 {
-  "version": "1.4.48",
-  "publishedAt": "2026-12-26T15:35:21.260Z",
+  "version": "1.4.51",
+  "publishedAt": "2026-12-30T05:40:16.806Z",
   "files": {
     "deb": {
-      "name": "GreenLight-Office-1.4.48-linux-x64.deb",
-      "size": 166892920,
-      "sha256": "1a1cf207b9baf23d48bd2e532a89fedcb518f8b979225ec4e77d3684ec6378ae"
+      "name": "GreenLight-Office-1.4.51-linux-x64.deb",
+      "size": 165569568,
+      "sha256": "83b348bb5988e1f46c9e44846ab7ff177692577bb0b871adbedc81b98cee7572"
     },
     "rpm": {
-      "name": "GreenLight-Office-1.4.48-linux-x64.rpm",
-      "size": 167553337,
-      "sha256": "8d69e4e3c7bb9457b3937decc5ddbd20caf56b6bbe151ded36253ceef319ea40"
+      "name": "GreenLight-Office-1.4.51-linux-x64.rpm",
+      "size": 166125045,
+      "sha256": "4aee205ad05280151b81eec3abc338acc89c474e3e278d511d4a3df2fdc081d3"
     },
     "appimage": {
-      "name": "GreenLight-Office-1.4.48-linux-x64.AppImage",
-      "size": 211204600,
-      "sha256": "7275c84575bad342bc26880f7688469e604f2b647029473a5eebf85bf8fb12ee"
+      "name": "GreenLight-Office-1.4.51-linux-x64.AppImage",
+      "size": 209353208,
+      "sha256": "adf4cd60d2c44e69f2224b08a327a20973365dcf7011df6b6055f20f45d4f858"
     }
   }
 }

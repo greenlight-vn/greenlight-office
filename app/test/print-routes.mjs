@@ -171,7 +171,7 @@ function shell(cfg) {
   if (cfg.oo) window.__GL_ONLYOFFICE__ = cfg.oo;
 }
 
-const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--host-resolver-rules=MAP greenlight.test 127.0.0.1, MAP onlyoffice.greenlight.test 127.0.0.1'] });
+const browser = await pw.chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' }, /* máy không đặt UTF-8: tên tệp tiếng Việt tải về thành "download" */ args: ['--no-sandbox', '--host-resolver-rules=MAP greenlight.test 127.0.0.1, MAP onlyoffice.greenlight.test 127.0.0.1'] });
 async function launch(o = {}) {
   const cfg = {
     desktop: o.desktop !== false && !o.mobile, mobile: !!o.mobile, lang: o.lang || 'vi', theme: o.theme || 'light', hold: !!o.hold, oo: o.oo === false ? '' : OO, pdf64: convertedPdf.toString('base64'),
@@ -565,7 +565,7 @@ await test('Trình chiếu: trang In bỏ trang ẩn, in đủ trang ra giấy A
   await noSystemDialog(page, 'in từ trang In');
   // Xuất PDF: giữ khổ trang chiếu 16:9 (33,87 x 19,05 cm)
   const dl = page.waitForEvent('download', { timeout: 60000 });
-  await page.getByRole('button', { name: 'Xuất PDF' }).click();
+  await page.locator('.print-left button', { hasText: 'Xuất PDF' }).click();
   const exp = await captureJob(page, 'print-pdf');
   await dl;
   check(Math.abs(exp.msg.width - 13.333) < 0.01 && Math.abs(exp.msg.height - 7.5) < 0.01, `khổ xuất PDF ${exp.msg.width} x ${exp.msg.height} inch`);
@@ -573,6 +573,14 @@ await test('Trình chiếu: trang In bỏ trang ẩn, in đủ trang ra giấy A
   check(exp.pages.length === 3 && exp.pages.every((p) => Math.abs(p.w - 960) < 1.5 && Math.abs(p.h - 540) < 1.5), `xuất PDF: ${exp.pages.length} trang ${exp.pages.map((p) => `${p.w.toFixed(0)}x${p.h.toFixed(0)}`)}`);
   check(await page.locator('#gl-print').count() === 0, 'in xong mà vùng in chưa được gỡ');
   await noSystemDialog(page, 'xuất PDF');
+  // Mục Xuất PDF của menu Tệp: cũng 3 trang 16:9 có chữ thật, xong thì quay lại bài đang sửa
+  const dl2 = page.waitForEvent('download', { timeout: 60000 });
+  await page.locator('.bs-item', { hasText: 'Xuất PDF' }).click();
+  const menu = await captureJob(page, 'print-pdf');
+  check((await dl2).suggestedFilename().endsWith('.pdf'), 'menu Tệp > Xuất PDF không ra tệp .pdf');
+  check(menu.pages.length === 3 && menu.pages.every((p, i) => p.text === exp.pages[i].text && Math.abs(p.w - 960) < 1.5), 'Xuất PDF từ menu Tệp khác Xuất PDF ở trang In');
+  await page.locator('.backstage').waitFor({ state: 'detached' });
+  await noSystemDialog(page, 'xuất PDF từ menu Tệp');
 });
 
 await test('Trình chiếu: "In Trang Hiện tại" và "Trang: 1,3" in đúng trang', async (use) => {
@@ -744,6 +752,23 @@ await test('Văn bản (trình soạn cũ): nút In ở cửa sổ Xem trước 
   await back(page);
   await page.locator('.qat-btn[title="In"]').click();
   await expectPrintPage(page, 'nút In trên thanh Truy nhập Nhanh');
+});
+
+await test('Văn bản (trình soạn cũ): Tệp > Xuất PDF ra đủ trang, đủ chữ dù trang soạn đang bị che', async (use) => {
+  const page = use(await launch({ oo: false, hold: true }));
+  await page.locator('.hd-new-btn').first().click();
+  await page.locator('.docwin.kind-writer .tiptap').click();
+  await page.keyboard.insertText('Dòng đầu của văn bản');
+  for (let i = 0; i < 60; i++) await page.keyboard.press('Enter');
+  await page.keyboard.insertText('Dòng cuối ở trang sau');
+  await page.locator('.docwin .file-tab').click();
+  const dl = page.waitForEvent('download', { timeout: 60000 });
+  await page.locator('.bs-item', { hasText: 'Xuất PDF' }).click();
+  const job = await captureJob(page, 'print-pdf');
+  check((await dl).suggestedFilename().endsWith('.pdf'), 'không ra tệp .pdf');
+  check(job.pages.length >= 2 && squash(job.pages[0].text).includes(squash('Dòng đầu')) && squash(job.pages.at(-1).text).includes(squash('Dòng cuối')), `PDF sai: ${JSON.stringify(job.pages.map((p) => p.text.slice(0, 40)))}`);
+  await page.locator('.backstage').waitFor({ state: 'detached' });
+  await noSystemDialog(page, 'xuất PDF');
 });
 
 /* ================= Văn bản, trình soạn ONLYOFFICE ================= */

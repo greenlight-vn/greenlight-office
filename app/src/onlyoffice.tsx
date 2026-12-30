@@ -6,6 +6,7 @@
 // app tự quay về trình xem / trình soạn cũ.
 import { OpenProgress, OpenProgressStrip, clearOpenStart } from './openProgress';
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { focusMoved, lastClip, setClip } from './appClip';
 import { APP_KEYS, combo } from './shortcuts';
 import { t } from './i18n';
 import { prepareFrame, stopSpareFrames, takeFrame, OoFrame, type DocsApi, type OoDocument } from './ooFrames';
@@ -329,12 +330,20 @@ export const OnlyofficeDoc = forwardRef<EditorHandle, OnlyofficeProps>(function 
 
     // Tin từ khung trình soạn (onlyoffice/gl/shim.js): đã có thay đổi, bấm nút Lưu, phím tắt của app
     const onMsg = (e: MessageEvent) => {
-      const d = e.data as { glOnlyoffice?: string; key?: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; id?: string; result?: unknown; error?: string; url?: unknown } | null;
+      const d = e.data as { glOnlyoffice?: string; key?: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; id?: string; result?: unknown; error?: string; url?: unknown; clip?: { html?: unknown; text?: unknown } } | null;
       if (!d || typeof d !== 'object' || !d.glOnlyoffice || e.source !== frameWin()) return;
       if (d.glOnlyoffice === 'opening') { if (d.id === s.id) received = true; }
       else if (d.glOnlyoffice === 'changes') { if (s.ready) { s.changes++; cb.current.onDirty?.(); } }
       else if (d.glOnlyoffice === 'flushed' && typeof d.id === 'string') flushes.current.get(d.id)?.();
       else if (d.glOnlyoffice === 'save') cb.current.onSave?.();
+      // Chép trong Văn bản: giữ lại để nút Dán ở tài liệu khác và ở Bảng tính dùng được ngay
+      else if (d.glOnlyoffice === 'copied' && typeof d.clip?.html === 'string' && typeof d.clip.text === 'string') setClip({ html: d.clip.html, text: d.clip.text });
+      else if (d.glOnlyoffice === 'blur') focusMoved();
+      else if (d.glOnlyoffice === 'paste') {
+        const clip = lastClip();
+        if (clip) frameWin()?.postMessage({ glHost: 'paste', clip }, OO_ORIGIN);
+        else cb.current.flash?.(t('Press Ctrl+V to paste.'));
+      }
       else if (d.glOnlyoffice === 'print') {
         // Nút In của trình soạn: không còn hộp thoại in của trình duyệt (shim.js chặn), app mở trang In với tệp PDF vừa dựng.
         // Chỉ nhận địa chỉ tệp do chính lõi trên máy này phục vụ.

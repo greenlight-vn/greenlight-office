@@ -108,13 +108,13 @@
 [data-theme="dark"] .font-sel, [data-theme="dark"] .size-sel { background: #151b26; color: var(--text); border-color: #4a5870; }
 [data-theme="dark"] .dd-menu, [data-theme="dark"] .share-menu, [data-theme="dark"] .margin-pop, [data-theme="dark"] .dialog, [data-theme="dark"] .modal,
 [data-theme="dark"] .loading, [data-theme="dark"] .open-progress, [data-theme="dark"] .error-box, [data-theme="dark"] .upd-dlg { background: var(--surface); color: var(--text); border-color: #4a5870; }
-[data-theme="dark"] .mh, [data-theme="dark"] .modal-foot, [data-theme="dark"] .upd-notes, [data-theme="dark"] .ie-tabs { background: var(--surface-2); color: var(--text); border-color: var(--line); }
+[data-theme="dark"] .mh, [data-theme="dark"] .modal-foot, [data-theme="dark"] .upd-notes { background: var(--surface-2); color: var(--text); border-color: var(--line); }
 [data-theme="dark"] .dlg-title, [data-theme="dark"] .modal-title { background: linear-gradient(#2b3446, #232b3a); color: var(--text); border-color: var(--line); }
-[data-theme="dark"] .dlg-tabs button.on, [data-theme="dark"] .ie-tab.on, [data-theme="dark"] .cert-row.on { background: var(--surface-2); color: var(--text); }
+[data-theme="dark"] .dlg-tabs button.on, [data-theme="dark"] .cert-row.on { background: var(--surface-2); color: var(--text); }
 [data-theme="dark"] .btn, [data-theme="dark"] .print-big, [data-theme="dark"] .preview-bar button, [data-theme="dark"] .share-btn, [data-theme="dark"] .msgbar button {
   background: linear-gradient(#2e3849, #262f3e); color: var(--text); border-color: #4a5870; }
 [data-theme="dark"] .btn.primary, [data-theme="dark"] .primary { background: linear-gradient(#2f8a50, #1f6b3a); color: #fff; border-color: #145a2c; }
-[data-theme="dark"] .chip, [data-theme="dark"] .styles, [data-theme="dark"] .style-box, [data-theme="dark"] .sym-grid button, [data-theme="dark"] .ie-tool {
+[data-theme="dark"] .chip, [data-theme="dark"] .styles, [data-theme="dark"] .style-box, [data-theme="dark"] .sym-grid button {
   background: var(--surface); color: var(--text); border-color: var(--line); }
 [data-theme="dark"] .style-box > * { color: var(--text) !important; }
 [data-theme="dark"] .msgbar { background: linear-gradient(#3b3520, #332d18); border-color: #6b5a24; color: #f5e7b5; }
@@ -142,12 +142,6 @@
 [data-theme="dark"] .pcard:hover:not(:disabled), [data-theme="dark"] .pcard.open, [data-theme="dark"] .pcard-menu button:hover, [data-theme="dark"] .blk-item:hover, [data-theme="dark"] .blk-row button:hover { background: var(--hover-top); }
 [data-theme="dark"] .pcard-txt small, [data-theme="dark"] .pcard-arrow { color: var(--muted); }
 [data-theme="dark"] .blk-row button, [data-theme="dark"] .blk-item { color: var(--text); }
-[data-theme="dark"] .ie-panel { background: var(--surface); color: var(--text); border-color: var(--line); }
-[data-theme="dark"] .ie-stage {
-  background-color: #1a202c;
-  background-image: linear-gradient(45deg, #242c3b 25%, transparent 25%, transparent 75%, #242c3b 75%),
-    linear-gradient(45deg, #242c3b 25%, transparent 25%, transparent 75%, #242c3b 75%);
-}
 [data-theme="dark"] .engine-archive { background: var(--surface); }
 [data-theme="dark"] .archive-bar, [data-theme="dark"] .archive-table th { background: var(--surface-2); border-color: var(--line); }
 [data-theme="dark"] .archive-table tbody tr:hover td { background: var(--hover-top); }

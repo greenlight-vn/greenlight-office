@@ -1,13 +1,31 @@
-# GreenLight Office 1.4.48
+# GreenLight Office 1.4.51
 
-Phiên bản 1.4.48.
+Phiên bản 1.4.51.
 
 ## Bản cho Linux (từ 1.4.48)
 GreenLight Office có thêm bản cài cho Linux 64-bit, cùng giao diện và lõi soạn thảo với bản Windows. Tải tại https://office.greenlight.com.vn/#download, khung **Linux**.
-- **Ubuntu, Debian, Linux Mint:** tải tệp `.deb`, bấm đúp để cài, hoặc chạy `sudo apt install ./GreenLight-Office-1.4.48-linux-x64.deb`.
-- **Fedora, RHEL, openSUSE:** tải tệp `.rpm`, chạy `sudo dnf install ./GreenLight-Office-1.4.48-linux-x64.rpm`.
+- **Ubuntu, Debian, Linux Mint:** tải tệp `.deb`, bấm đúp để cài, hoặc chạy `sudo apt install ./GreenLight-Office-1.4.51-linux-x64.deb`.
+- **Fedora, RHEL, openSUSE:** tải tệp `.rpm`, chạy `sudo dnf install ./GreenLight-Office-1.4.51-linux-x64.rpm`.
 - **Bản Linux khác:** tải tệp `.AppImage`, cho phép chạy (`chmod +x`) rồi mở. Ubuntu từ 24.04 hãy dùng `.deb`.
 - **Chưa có so với bản Windows:** ký số PDF bằng USB Token (vẫn xem và kiểm tra được chữ ký), menu chuột phải GreenLight ZIP, tự cài bản mới (app báo có bản mới và mở trang tải về).
+
+## Có gì mới trong 1.4.51
+- **Văn bản, hai bảng liền nhau không còn in chồng chữ:** tệp Word có bảng "chữ chạy quanh" (Text wrapping: Around) đứng ngay trước một bảng thường, hay gặp ở phần Bên A / Bên B của hợp đồng, thì bảng sau nằm dưới bảng trước, hết chỗ thì sang trang mới, giống Microsoft Word. In và Xuất PDF cũng đúng theo. Tệp không bị thay đổi, chỉ cần mở lại.
+
+## Có gì mới trong 1.4.50
+- **Bảng tính, dán sang tệp khác không mất định dạng:** chép ô rồi dán sang tệp ở thẻ khác hoặc cửa sổ khác giữ đủ giá trị, công thức, phông, cỡ chữ, định dạng số (tiền, kế toán, ngày, phần trăm), màu, viền. Trước đây ô tiền có thể thành chữ, không cộng được. Chuột phải > **Dán** ở thẻ khác dán được ngay, không phải bấm thêm `Ctrl+V`. Ô đã dán hỏng bằng bản trước phải chép và dán lại.
+- **Văn bản, chuột phải > Dán sang tài liệu khác:** dán được ngay nội dung vừa chép ở thẻ khác, kể cả ô chép từ Bảng tính. Trước đây lệnh này không dán gì, chỉ hiện hộp thoại nhắc dùng `Ctrl+V`.
+- **Dán từ Văn bản sang Bảng tính:** mỗi đoạn một hàng, bảng vào đúng ô, giữ phông, cỡ chữ, màu, viền; số tiền, phần trăm, ngày là số thật. Dán từ Bảng tính sang Văn bản giữ gạch chân và căn phải số.
+- **Dán vào Bảng tính từ ứng dụng khác:** tên phông được ghi đúng, lưu rồi mở bằng Microsoft Excel không bị đổi sang phông khác; cỡ chữ lẻ (11,5) không bị làm tròn. Mã có số 0 ở đầu (0987) chép từ Microsoft Excel giữ nguyên số 0.
+- **Ảnh trong Bảng tính:** nút nhỏ cạnh ảnh đang chọn không còn đè lên trang Tệp hay thẻ khác khi rời bảng tính. Dấu "!" vàng cạnh ô cũng vậy.
+
+## Có gì mới trong 1.4.49
+- **Xuất PDF ngay ở menu Tệp:** Văn bản, Bảng tính, Trình chiếu, Ảnh và tệp chỉ xem đều có mục **Xuất PDF** dưới Lưu Như. Bấm một lần, chọn nơi lưu là xong; tài liệu đang mở giữ nguyên. Lưu Như của Ảnh có thêm kiểu `.pdf`. Bảng tính xuất PDF (cả ở Lưu Như) theo lựa chọn co giãn và hướng giấy gần nhất ở trang In.
+- **Sửa ảnh ngay trên trang:** mở tệp ảnh là sửa được luôn, không còn hộp thoại hiện lên. Mọi lệnh nằm sẵn ở thanh ngang phía trên; công cụ sửa ảnh (cắt, xoay, đổi kích thước, hiệu chỉnh màu, loại bỏ nền, kiểu ảnh, mũi tên, khung, bút, chữ) nằm ở cột bên trái; tùy chọn của công cụ đang dùng hiện ở thanh ngang ngay dưới menu.
+- Phần đang chỉnh dở tự được áp dụng khi Lưu, In hoặc đổi công cụ. `Enter` áp dụng, `Esc` bỏ, `Ctrl+Z` hoàn tác từng bước. Sửa ảnh JPG nhiều bước liên tiếp không làm ảnh giảm chất lượng dần.
+- **Vẽ hình và chú thích trên ảnh nhanh hơn:** mũi tên, khung, bút vẽ, bút dạ quang theo sát chuột cả với ảnh chụp vài chục megapixel và máy yếu. Hoàn tác, thanh trượt Kiểu Ảnh cũng nhanh hơn.
+- **Phóng to ảnh:** cuộn tới được cả mép trái và mép trên của ảnh (trước đây phần đó bị khuất), và giữ nguyên chỗ đang nhìn khi thu phóng.
+- **Ảnh trong Bảng tính** cũng sửa ngay trên trang đang mở. Sửa lỗi cũ: chỉnh màu hoặc cắt ảnh mà cỡ ảnh không đổi thì trang tính vẫn hiện hình cũ.
 
 ## Có gì mới trong 1.4.48
 - **Bảng tính giữ đúng phông và cỡ chữ khi lưu:** ô nhập ngày, phần trăm, tô màu hoặc kẻ viền trong cột, hàng đã định dạng sẵn không còn trở về phông mặc định khi mở lại tệp. Tệp đã lưu sai bằng bản trước không tự trở lại: sao chép một ô còn đúng, chọn các ô bị sai, chuột phải > **Dán đặc biệt** > **Định dạng**, rồi lưu.

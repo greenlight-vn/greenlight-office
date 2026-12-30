@@ -10,6 +10,7 @@
 - Cuộn dọc để xem toàn bộ các trang PDF sắc nét qua `pdf.js`.
 - Thanh trạng thái phía dưới hiện **`Trang X / Y`** (trang đang xem trên tổng số trang), tự cập nhật khi cuộn. Bấm vào số trang, gõ số khác rồi nhấn **`Enter`** để nhảy thẳng tới trang đó (`Esc` để bỏ).
 - Dùng thanh thu phóng **`ZoomBar`** ở góc dưới bên phải để phóng to / thu nhỏ / vừa trang.
+- Mục `Tệp > Xuất PDF` mờ đi vì tệp đang mở đã là PDF; muốn lưu thêm một bản thì dùng `Tệp > Lưu Như`.
 - Có thể **bôi đen và sao chép văn bản** trực tiếp trên các trang PDF có lớp chữ (`TextLayer`).
 - **PDF quét (scan):** các trang là ảnh quét đen trắng (nén CCITT/JBIG2, thường từ máy quét ScanSnap, máy photocopy) và ảnh JPEG 2000 đều hiển thị, in được, kể cả khi ngoại tuyến. Trang quét không có lớp chữ nên không bôi đen/sao chép chữ được.
 

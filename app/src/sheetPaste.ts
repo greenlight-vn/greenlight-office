@@ -2,10 +2,11 @@
 // - pasteSpecial(): dán theo lựa chọn (tất cả, công thức, giá trị, định dạng, liên kết, độ rộng cột...),
 //   kèm phép tính (cộng, trừ, nhân, chia), bỏ qua ô trống, chuyển hàng thành cột.
 // - setHidden() / hiddenNear(): ẩn, bỏ ẩn hàng hoặc cột theo vùng đang chọn.
+// - shareCopies(): chép sang tệp khác (thẻ khác, cửa sổ khác) giữ đủ giá trị, công thức và định dạng; dán từ Văn bản cũng đi đường này.
 // Kiểu dán nào Univer làm đúng thì gọi thẳng Univer; phần còn lại (Univer không có, hoặc làm khác Excel) tự tính ở đây.
 // Mỗi lần dán là một bước Hoàn tác.
 import {
-  AbsoluteRefType, CellValueType, ICommandService, IUndoRedoService, IUniverInstanceService, LocaleService, ObjectMatrix, UniverInstanceType,
+  AbsoluteRefType, CellValueType, ErrorService, ICommandService, IUndoRedoService, IUniverInstanceService, LocaleService, ObjectMatrix, UniverInstanceType,
   getNumfmtLocaleTag, numfmt,
   type FUniver, type ICellData, type IRange, type IStyleData, type Workbook, type Worksheet,
 } from '@univerjs/presets';
@@ -16,6 +17,9 @@ import {
   deserializeRangeWithSheet, generateStringWithSequence, sequenceNodeType, serializeRange, serializeRangeToRefString, serializeRangeWithSheet,
 } from '@univerjs/preset-sheets-core';
 import { t } from './i18n';
+import { lastClip, setClip } from './appClip';
+import { fixFont, keepSizes, keepText, textCell, wordCells } from './sheetFromWord';
+import { cellsFrom, stampCells, type SharedCells } from './sheetShare';
 
 export type PasteWhat = 'all' | 'formulas' | 'formulasNum' | 'values' | 'valuesNum' | 'valuesSrc' | 'formats' | 'validation' | 'noBorders' | 'widths' | 'allWidths' | 'link';
 export type PasteOp = 'none' | 'add' | 'sub' | 'mul' | 'div';
@@ -25,8 +29,8 @@ type FRange = NonNullable<ReturnType<ReturnType<NonNullable<ReturnType<FUniver['
 type Accessor = Parameters<typeof SetRangeValuesUndoMutationFactory>[0];
 type Injector = { get<T>(token: unknown): T; invoke<T>(fn: (accessor: Accessor) => T): T };
 type Mut = { id: string; params: object };
-type Discrete = { rows: number[]; cols: number[] };
-type SrcCell = ICellData & { rowSpan?: number; colSpan?: number };
+export type Discrete = { rows: number[]; cols: number[] };
+export type SrcCell = ICellData & { rowSpan?: number; colSpan?: number };
 interface PasteTo { unitId: string; subUnitId: string; range: IRange }
 interface Pasted { unitId: string; subUnitId: string; pastedRange: Discrete }
 interface CopyCache { unitId: string; subUnitId: string; range: Discrete; matrix: ObjectMatrix<SrcCell> | null; copyType: 'COPY' | 'CUT'; skipCellCopy?: boolean }
@@ -39,12 +43,13 @@ interface Hook {
 /** Phần của dịch vụ bảng tạm Univer 1.6 dùng ở đây (vài hàm là hàm nội bộ: xem lại khi nâng cấp Univer). */
 interface ClipSvc {
   copyContentCache(): { get(id: string): CopyCache | undefined; set(id: string, x: CopyCache): void; del(id: string): void; getLastCopyId(): string | null };
-  generateCopyContent(unitId: string, subUnitId: string, range: IRange): { copyId: string; matrixFragment: ObjectMatrix<SrcCell>; discreteRange: Discrete } | null;
+  generateCopyContent(unitId: string, subUnitId: string, range: IRange, options?: { copyType?: 'COPY' | 'CUT'; copyHookType?: string }): { copyId: string; html: string; plain: string; matrixFragment: ObjectMatrix<SrcCell>; discreteRange: Discrete } | null;
   getClipboardHooks(): Hook[];
   capturePasteTarget(): PasteTo | null;
   disposePasteOptionsCache(): void;
   paste(item: ClipboardItem, type?: string, to?: PasteTo): Promise<boolean>;
   pasteByCopyId(id: string, type?: string, to?: PasteTo): Promise<boolean>;
+  _pasteExternal(html: string, type: string, formulas: string | undefined, to: PasteTo): Promise<boolean>;
   _htmlToUSM: { convert(html: string): { cellMatrix: ObjectMatrix<SrcCell> | null; colProperties?: { width?: string | number }[] } };
   _applyFormulaClipboardPayload(m: ObjectMatrix<SrcCell>, text: string): Discrete | undefined;
   _getPastedRange(m: ObjectMatrix<SrcCell>, to: PasteTo): Pasted | null;
@@ -61,6 +66,8 @@ interface Source {
   /** Trang tính gốc (chỉ khi chép trong ứng dụng) */
   sheet?: { unitId: string; subUnitId: string };
   widths?: (number | undefined)[];
+  /** Chép từ tệp khác của chính ứng dụng: biết chắc giá trị, định dạng gốc, không phải đoán từ chữ hiển thị */
+  exact?: boolean;
   copyId?: string; item?: ClipboardItem;
 }
 
@@ -95,18 +102,100 @@ export function watchCopies(u: FUniver): () => void {
   const cache = inj.get<ClipSvc>(ISheetClipboardService).copyContentCache();
   const forget = () => { lastCopy = null; };
   const done = inj.get<{ onCommandExecuted(fn: (c: { id: string }) => void): { dispose(): void } }>(ICommandService)
-    .onCommandExecuted((c) => { if (c.id === 'univer.command.copy' || c.id === 'univer.command.cut') lastCopy = cache.getLastCopyId(); });
+    .onCommandExecuted((c) => {
+      if (c.id !== 'univer.command.copy' && c.id !== 'univer.command.cut') return;
+      lastCopy = cache.getLastCopyId();
+      // Để dán ngay sang tệp đang mở ở thẻ khác: mỗi thẻ là một bảng tính Univer riêng, không thấy bản chụp của nhau
+      setClip(lastCopy && stamped?.id === lastCopy ? { html: stamped.html, text: stamped.text } : null);
+    });
   const off = new AbortController();
   for (const type of ['copy', 'cut']) window.addEventListener(type, forget, { capture: true, signal: off.signal });
   window.addEventListener('blur', forget, { signal: off.signal }); // không capture: chỉ tính lúc cả cửa sổ mất tiêu điểm
   return () => { done.dispose(); off.abort(); };
+}
+
+/** Lần chép ô gần nhất ở bất kỳ cửa sổ nào của ứng dụng. */
+interface Stamped { id: string; html: string; text: string }
+let stamped: Stamped | null = null;
+const oneText = (s: string) => s.replace(/\r\n?/g, '\n').trimEnd();
+/**
+ * App Windows: Ctrl+Shift+V chỉ nhận được chữ, mà đoán số từ chữ thì sai ("1234.5" thành 12345). Các cửa sổ báo cho nhau
+ * lần chép vừa rồi; chữ nhận được đúng là của lần chép đó thì lấy dữ liệu gốc.
+ */
+const windows = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('gl.sheet.copy');
+windows?.addEventListener('message', (e: MessageEvent<Stamped>) => { stamped = e.data; });
+/**
+ * Dán sang tệp khác: Univer chỉ gửi bảng HTML gồm chữ đang hiển thị ("1.500.000 ₫") và kiểu chữ, không có định dạng số,
+ * nên nơi nhận phải đoán: tiền thành chữ, cỡ 11,5 thành 11, mã "0987" thành 987. Ở đây gắn thêm dữ liệu gốc của ô vào HTML
+ * lúc chép (sheetShare.ts) và đọc lại lúc dán. Dán trong cùng tệp vẫn do Univer làm.
+ */
+export function shareCopies(u: FUniver) {
+  const inj = injectorOf(u);
+  const svc = inj.get<ClipSvc>(ISheetClipboardService);
+  const copy = svc.generateCopyContent.bind(svc), paste = svc._pasteExternal.bind(svc);
+  svc.generateCopyContent = (unitId, subUnitId, range, options) => {
+    const got = copy(unitId, subUnitId, range, options);
+    // Không có options: copyRange() của AI, không đụng bảng tạm. Sao chép riêng công thức: bảng tạm chứa chữ của công thức, không phải ô
+    if (!got || !options || (options.copyHookType ?? 'default-copy') !== 'default-copy') return got;
+    try {
+      const src = insideSource(inj, got.copyId, { unitId, subUnitId, range: got.discreteRange, matrix: got.matrixFragment, copyType: 'COPY' });
+      got.html = stampCells(got.html, { rows: src.rows, cols: src.cols, at: got.discreteRange, widths: src.widths ?? [], cell: src.cell });
+      stamped = { id: got.copyId, html: got.html, text: oneText(got.plain) };
+      windows?.postMessage(stamped);
+    } catch (e) { console.warn('share cells', e); }
+    return got;
+  };
+  // HTML của ứng dụng khác vẫn do Univer đọc, chỉ sửa tên phông, cỡ chữ lẻ và ô định dạng Chữ
+  const read = svc._htmlToUSM.convert.bind(svc._htmlToUSM);
+  svc._htmlToUSM.convert = (html) => {
+    const got = read(keepSizes(keepText(html)));
+    got.cellMatrix?.forValue((_r, _c, x) => {
+      if (!x) return;
+      textCell(x);
+      if (x.s && typeof x.s === 'object') x.s = fixFont(x.s);
+      for (const run of x.p?.body?.textRuns ?? []) if (run.ts) run.ts = fixFont(run.ts);
+    });
+    return got;
+  };
+  svc._pasteExternal = async (html, type, formulas, to) => {
+    const src = type === 'default-paste' ? exactSource(inj, html) : null;
+    if (!src) return paste(html, type, formulas, to);
+    const err = own(inj, svc, src, to, { what: 'all' });
+    svc.disposePasteOptionsCache();
+    if (err) inj.get<{ emit(m: string): void }>(ErrorService).emit(err);
+    return !err;
+  };
+}
+/** Nội dung do chính ứng dụng ghi ra (bảng tính ở tệp khác, hoặc Văn bản); null nếu từ ứng dụng khác. */
+function exactSource(inj: Injector, html: string, item?: ClipboardItem): Source | null {
+  const cells = cellsFrom(html);
+  if (cells) return sharedSource(inj, cells, item);
+  const word = wordCells(html);
+  return word && { ...word, exact: true, item };
+}
+/** Ô chép từ tệp khác. Công thức trỏ sang trang tính khác, tên vùng hoặc bảng chỉ có nghĩa ở tệp gốc: lấy kết quả của nó. */
+function sharedSource(inj: Injector, x: SharedCells, item?: ClipboardItem): Source {
+  const lx = inj.get<LexerTreeBuilder>(LexerTreeBuilder);
+  // Univer ghi tên vùng và tên bảng như tên hàm: tên không có "(" theo sau thì không phải hàm
+  const travels = (f: string) => (lx.sequenceNodesBuilder(f) ?? []).every((n, i, all) => {
+    if (typeof n === 'string') return true;
+    if (n.nodeType === sequenceNodeType.REFERENCE) return !n.token.includes('!');
+    if (n.nodeType === sequenceNodeType.FUNCTION) return /^(true|false)$/i.test(n.token) || String(all[i + 1]).trimStart().startsWith('(');
+    return n.nodeType !== sequenceNodeType.DEFINED_NAME && n.nodeType !== sequenceNodeType.TABLE;
+  });
+  const memo = new Map<string, boolean>();
+  const keeps = (f: string) => { let y = memo.get(f); if (y === undefined) memo.set(f, y = travels(f)); return y; };
+  return {
+    rows: x.rows, cols: x.cols, at: x.at, widths: x.widths, exact: true, item,
+    cell: (r, c) => { const cell = x.cell(r, c); return isF(cell.f) && !keeps(cell.f) ? { ...cell, f: null } : cell; },
+  };
 }
 type ClipReader = { supportClipboard: boolean; read(): Promise<ClipboardItem[]> };
 /** Dán được ngay, không phải chờ Ctrl+V: đọc được bảng tạm, hoặc vừa chép trong ứng dụng. */
 export function canPasteNow(u: FUniver): boolean {
   const inj = injectorOf(u);
   return inj.get<ClipReader>(IClipboardInterfaceService).supportClipboard
-    || !!lastCopy && !!inj.get<ClipSvc>(ISheetClipboardService).copyContentCache().get(lastCopy)?.matrix;
+    || !!lastClip() || !!lastCopy && !!inj.get<ClipSvc>(ISheetClipboardService).copyContentCache().get(lastCopy)?.matrix;
 }
 
 const itemOf = ({ html, text }: PasteData) => {
@@ -144,8 +233,10 @@ function insideSource(inj: Injector, copyId: string, copy: CopyCache, item?: Cli
 }
 
 /** Chép từ ứng dụng khác (Excel, web, văn bản): đọc bảng HTML, hoặc tách văn bản theo Tab và xuống dòng. */
-async function outsideSource(svc: ClipSvc, item: ClipboardItem, wb: Workbook | null): Promise<Source | null> {
+async function outsideSource(inj: Injector, svc: ClipSvc, item: ClipboardItem, wb: Workbook | null): Promise<Source | null> {
   const html = await readBlob(item, 'text/html');
+  const exact = exactSource(inj, html, item);
+  if (exact) return exact;
   const text = await readBlob(item, 'text/plain');
   const opts = wb ? { locale: getNumfmtLocaleTag(wb.getSnapshot().locale), dateSystem: wb.getDateSystem() } : undefined;
   const parse = (raw: string): { v?: unknown; z?: string } | null => {
@@ -184,6 +275,7 @@ async function outsideSource(svc: ClipSvc, item: ClipboardItem, wb: Workbook | n
   return { rows: lines.length, cols: Math.max(...lines.map((l) => l.length)), item, cell: (r, c) => toCell(lines[r][c] ?? '') };
 }
 
+const copyIdIn = (html: string) => /data-copy-id="([^"]+)"/.exec(html)?.[1];
 type Read = { copyId?: string; copy?: CopyCache; item?: ClipboardItem; denied?: boolean };
 async function readClipboard(inj: Injector, svc: ClipSvc, data?: PasteData): Promise<Read> {
   const cache = svc.copyContentCache();
@@ -191,22 +283,23 @@ async function readClipboard(inj: Injector, svc: ClipSvc, data?: PasteData): Pro
     const copy = copyId ? cache.get(copyId) : undefined;
     return copy?.matrix ? { copyId: copyId!, copy, item } : null;
   };
-  const idIn = (html: string) => /data-copy-id="([^"]+)"/.exec(html)?.[1];
   if (data) {
     if (!data.html && !data.text) return {};
-    const got = inside(idIn(data.html));
+    const got = inside(copyIdIn(data.html));
     if (got) lastCopy = got.copyId!; // vừa thấy bản chép này trong bảng tạm: lần sau dán được ngay
-    return got ?? { item: itemOf(data) };
+    const html = data.html || (stamped?.text && stamped.text === oneText(data.text) ? stamped.html : '');
+    return got ?? { item: itemOf({ ...data, html }) };
   }
   const cb = inj.get<ClipReader>(IClipboardInterfaceService);
   if (cb.supportClipboard) {
     try {
       const item = (await cb.read())[0];
       if (!item) return {};
-      return inside(idIn(await readBlob(item, 'text/html')), item) ?? { item };
+      return inside(copyIdIn(await readBlob(item, 'text/html')), item) ?? { item };
     } catch { /* bị từ chối quyền: như không đọc được */ }
   }
-  return inside(lastCopy) ?? { denied: true };
+  const clip = lastClip();
+  return inside(lastCopy) ?? (clip ? { item: itemOf(clip) } : { denied: true });
 }
 
 /* ---------------- Công thức ---------------- */
@@ -263,10 +356,13 @@ export async function pasteSpecial(u: FUniver, opts: PasteOptions, from?: { copy
     if (what === 'all' && plain) return (await native('default-paste')) ? '' : errText.nothing();
     return got.copy.copyType === 'CUT' ? errText.cut() : errText.nothing();
   }
-  if (what === 'all' && plain) return (await native('default-paste')) ? '' : errText.nothing();
+  // Ô của tệp khác thì tự dán: đường của Univer còn hiện lời nhắc "hãy dùng phím tắt" như với Excel
+  const html = got.item && !got.copy ? await readBlob(got.item, 'text/html') : '';
+  const fromOtherFile = (!!cellsFrom(html) || !!wordCells(html)) && !svc.copyContentCache().get(copyIdIn(html) ?? '');
+  if (what === 'all' && plain && !fromOtherFile) return (await native('default-paste')) ? '' : errText.nothing();
 
   const unit = inj.get<{ getUnit(id: string, type?: number): Workbook | null }>(IUniverInstanceService).getUnit(to.unitId, UniverInstanceType.UNIVER_SHEET);
-  const src = got.copy ? insideSource(inj, got.copyId!, got.copy, got.item) : await outsideSource(svc, got.item!, unit);
+  const src = got.copy ? insideSource(inj, got.copyId!, got.copy, got.item) : await outsideSource(inj, svc, got.item!, unit);
   if (!src) return errText.nothing();
   if (!src.sheet && onlyInside) return errText.onlyInside();
   if (what === 'link' && src.sheet!.unitId !== to.unitId) return t('Paste Link only works inside the same file.');
@@ -274,14 +370,15 @@ export async function pasteSpecial(u: FUniver, opts: PasteOptions, from?: { copy
   // Vài thao tác ghi riêng nhưng gộp thành một bước Hoàn tác
   const batch = inj.get<IUndoRedoService>(IUndoRedoService).beginUndoRedoGroup(to.unitId, `gl.paste.${Date.now()}`, 'append');
   try {
-    if (plain && src.sheet) {
-      if (what === 'formats') return (await native('special-paste-format')) ? '' : errText.nothing();
+    if (plain && (src.sheet || src.exact)) {
+      const pasteAll = async () => (src.sheet ? native('default-paste') : !own(inj, svc, src, to, { what: 'all' }));
+      if (what === 'formats' && src.sheet) return (await native('special-paste-format')) ? '' : errText.nothing();
       if (what === 'allWidths' || what === 'noBorders') {
         const bd = what === 'noBorders' ? bordersAt(unit, to, src) : null;
-        if (!(await native('default-paste'))) return errText.nothing();
+        if (!(await pasteAll())) return errText.nothing();
         return own(inj, svc, src, to, what === 'allWidths' ? { what: 'widths' } : { what: 'borders', bd: bd! });
       }
-      if (what === 'valuesSrc') return own(inj, svc, src, to, { what: 'values' }) || ((await native('special-paste-format')) ? '' : errText.nothing());
+      if (what === 'valuesSrc' && src.sheet) return own(inj, svc, src, to, { what: 'values' }) || ((await native('special-paste-format')) ? '' : errText.nothing());
     }
     return own(inj, svc, src, to, { what, op, transpose, skipBlanks: opts.skipBlanks });
   } finally {
@@ -430,7 +527,7 @@ function own(inj: Injector, svc: ClipSvc, src: Source, to: PasteTo, o: OwnOpts):
         if (what === 'noBorders' && st) { const { bd: _drop, ...rest } = st; cell.s = rest; } else cell.s = st;
       } else if (NUM_STYLE.has(what)) cell.s = { n: style?.n ?? null };
       // Ngày, phần trăm, tiền chép từ ứng dụng khác: giữ cách hiện khi ô đích chưa có định dạng số
-      else if (!src.sheet && style?.n && cell.v !== undefined && !hasNumFmt(r, c)) cell.s = { n: style.n };
+      else if (!src.sheet && !src.exact && style?.n && cell.v !== undefined && !hasNumFmt(r, c)) cell.s = { n: style.n };
       if (Object.keys(cell).length) cells.setValue(r, c, cell);
     }));
 
